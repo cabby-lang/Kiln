@@ -1,4 +1,4 @@
-// model.cby — Kiln's model: the shapes to begin with, colours, and .glb
+// model.cby — Kiln's model: the shapes to begin with, colors, and .glb
 // files written and read (model.hby says what each is for).
 
 use math
@@ -130,7 +130,7 @@ part sphere_part int Rings, int Sides, double Radius {
 	return P
 }
 
-// ---- colours
+// ---- colors
 
 // a hex digit's value (0 to 15)
 static int hex_digit char C {
@@ -144,7 +144,7 @@ static int hex_digit char C {
 	return 0
 }
 
-// a screen's colour as light: each of red, green and blue from 0 to 1,
+// a screen's color as light: each of red, green and blue from 0 to 1,
 // darker in the middle than it looks (sRGB to linear)
 list double light_of const str &Color {
 	list double Light

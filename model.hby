@@ -48,7 +48,7 @@ point3 quat_apply const quat &Q, const point3 &P
 quat quat_between const quat &A, const quat &B, double T
 quat quat_back const quat &Q        // (the turn back: undoes Q)
 
-// ---- a part: a mesh of its own, named, coloured, somewhere
+// ---- a part: a mesh of its own, named, colored, somewhere
 
 object part {
 	str Name
@@ -506,7 +506,7 @@ part cylinder_part int Sides, double Radius, double Height
 part cone_part int Sides, double Radius, double Height
 part sphere_part int Rings, int Sides, double Radius
 
-// the parts written as a .glb file (meshes, their colours and places),
+// the parts written as a .glb file (meshes, their colors and places),
 // and the bones that move them, and their animations
 void save_scene_glb const list part &Parts, const list bone &Bones, const list action &Actions, const str &Path
 
@@ -725,17 +725,17 @@ object scene {
 		return Name + "." + N.text
 	}
 
-	// written as a .glb file (meshes, their colours and places)
+	// written as a .glb file (meshes, their colors and places)
 	void save_glb const str &Path const {
 		save_scene_glb Parts, Bones, Actions, Path
 	}
 }
 
 // a .glb file, read: each mesh a part (its triangles, joined again into
-// the faces they were where Kiln wrote them), its colour and place
+// the faces they were where Kiln wrote them), its color and place
 scene load_glb const str &Path
 
 // "#rrggbb" and the three numbers, 0 to 1, a .glb file keeps for it (as
-// light is: a screen's colours are brighter than the light they show)
+// light is: a screen's colors are brighter than the light they show)
 list double light_of const str &Color
 str color_of double R, double G, double B

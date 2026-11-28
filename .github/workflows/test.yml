@@ -1,0 +1,50 @@
+# Kiln's tests, on Linux and on a Mac, with the newest Cabby (built from
+# cabby-lang/cabby's main), for every pull request and every push to main
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 30
+    steps:
+      - name: Install what Cabby builds with
+        run: |
+          apt-get update
+          apt-get install -y build-essential clang pkg-config libffi-dev git python3 procps \
+            libsdl3-dev libgtk-4-dev libavformat-dev libavcodec-dev libswscale-dev libswresample-dev \
+            libsqlite3-dev libssl-dev libcurl4-openssl-dev
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: cabby-lang/cabby
+          path: cabby
+      - name: Build Cabby
+        run: make -C cabby -j"$(nproc)"
+      - name: Test
+        run: |
+          tests/run.sh cabby/cabby run
+          tests/run.sh cabby/cabby compile
+
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: cabby-lang/cabby
+          path: cabby
+      - name: Install what Cabby builds with
+        run: brew install libffi pkgconf sdl3 ffmpeg openssl coreutils
+      - name: Build Cabby
+        run: make -C cabby -j"$(sysctl -n hw.ncpu)"
+      - name: Test
+        run: |
+          tests/run.sh cabby/cabby run
+          tests/run.sh cabby/cabby compile

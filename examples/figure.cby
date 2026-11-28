@@ -1,5 +1,5 @@
 // figure.cby — a Kiln script: a small figure made, rigged and animated,
-// all by script, as Blender can be in Python. Run from apps/kiln:
+// all by script, as Blender can be in Python. Run from the kiln folder:
 //
 //     cabby examples/figure.cby figure.glb
 //     cabby kiln.cby figure.glb        (then P, and Space: it waves)

@@ -5,8 +5,12 @@ begin with, and more as it's needed. It reads and writes `.glb` files (the
 3D quest's models are `.glb`), and it's scripted in Cabby, as Blender is
 in Python.
 
+Kiln needs [Cabby](https://github.com/cabby-lang/cabby), built with its
+world library (SDL 3). Then, in this folder:
+
 ```text
-cabby kiln.cby [model.glb]      (the editor, from this folder)
+cabby kiln.cby [model.glb]      (the editor)
+tests/run.sh                    (its tests: or tests/run.sh path/to/cabby)
 ```
 
 What's here:
@@ -17,7 +21,7 @@ What's here:
 | `editor.hby` | the editor: the window, the view, choosing, the keys; bones, posing and the animation |
 | `model.hby`, `model.cby` | the model: parts made of corners and faces, what's done to them, and `.glb` files read and written |
 | `examples/` | scripts: `figure.cby` makes a small figure, rigged, that waves |
-| `tests/` | its tests (`tests/run_kiln_tests.sh`, from `make test`) |
+| `tests/` | its tests, and `run.sh`, which runs them (interpreted, or `tests/run.sh cabby compile`) |
 
 ## The editor
 
@@ -41,7 +45,7 @@ corners, edges or faces; a click chooses the nearest to the mouse, and
 | **X**, **Delete** | Deletes what's chosen: a part, corners (and their faces), or faces. |
 | **Shift-A**, then **1** to **6** | Adds a cube, plane, grid, cylinder, cone or sphere where the view looks: a new part, or (editing) more of this one. |
 | **Shift-D** | A copy of the part, a metre along. |
-| **C** | The part's next colour. |
+| **C** | The part's next color. |
 | **F5** | Runs the model's script on it (below). |
 | **Ctrl-S**, **Ctrl-Z** | Saves the `.glb`; undoes the last change. |
 
@@ -102,9 +106,9 @@ in Blender.
 
 | Member | What it does |
 |---|---|
-| `scene load_glb const str &Path` | A `.glb` file, read: each mesh a part, its colour and place. Corners in the same place are made one again, and the triangles of a face Kiln wrote are joined back into it. |
+| `scene load_glb const str &Path` | A `.glb` file, read: each mesh a part, its color and place. Corners in the same place are made one again, and the triangles of a face Kiln wrote are joined back into it. |
 | `list part Parts` | Its parts. |
-| `void save_glb const str &Path` | Written as a `.glb` file: each part a mesh, flat (each face its own way), its colour and place. |
+| `void save_glb const str &Path` | Written as a `.glb` file: each part a mesh, flat (each face its own way), its color and place. |
 | `void keep`, `bool undo` | Keeps how it is now, before a change; and goes back to how it was before the last change (false: nothing to undo). |
 | `int part_named const str &Name`, `str free_name const str &Name` | The part called that (-1: none); and a name not taken yet ("cube", "cube.2" ...). |
 
@@ -125,7 +129,7 @@ Each is a part, its middle at 0, 0, 0, grey (`"#c8c8c8"`):
 
 | Member | What it is, or does |
 |---|---|
-| `str Name`, `str Color` | Its name, and its colour (`"#rrggbb"`). |
+| `str Name`, `str Color` | Its name, and its color (`"#rrggbb"`). |
 | `list point3 Points` | Its corners, each `X`, `Y`, `Z`, from its own middle. |
 | `list list int Faces` | Its faces: each one's corners, counterclockwise seen from the side it faces (3 or more). |
 | `double AtX`, `AtY`, `AtZ` | Where it is in the scene. |
@@ -141,7 +145,7 @@ Each is a part, its middle at 0, 0, 0, grey (`"#c8c8c8"`):
 | `void triangles_into list double &Points, list int &Triangles` | Its faces as triangles, for the world library's `add_mesh`. |
 | `part copy` | A copy of its own. |
 
-`light_of "#rrggbb"` and `color_of R, G, B` turn a colour into the light a
+`light_of "#rrggbb"` and `color_of R, G, B` turn a color into the light a
 `.glb` keeps for it (0 to 1 each), and back.
 
 ### Bones (rigging) and animations
@@ -166,3 +170,7 @@ Turns are quaternions: `quat_turn "z", 90` is 90 degrees round z (as
 `turn_points` turns), `quat_times A, B` is B and then A, `quat_apply Q, P`
 turns a place, `quat_between A, B, T` is T of the way from A to B, and
 `quat_back Q` undoes Q.
+
+## License
+
+MIT, as Cabby is: see `LICENSE`. By Thomas Paul Whalan.

@@ -1,0 +1,4 @@
+# what the editor and the tests leave
+/untitled.glb
+/tests/*.glb
+cabby/

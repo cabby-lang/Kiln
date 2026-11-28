@@ -404,7 +404,7 @@ object kiln_editor : world.window {
 		} else if key_press("x") || key_press("delete") {
 			delete_chosen
 		} else if key_press "c" {
-			next_colour
+			next_color
 		} else if key_press "f5" {
 			run_script
 		} else if key_press "home" {
@@ -1179,14 +1179,14 @@ object kiln_editor : world.window {
 		show_all
 	}
 
-	void next_colour {
+	void next_color {
 		if Current < 0 {
 			return
 		}
 		S.keep
-		list str Colours = PALETTE.split " "
-		int At = (int)Colours.find(S.Parts[Current].Color)
-		S.Parts[Current].Color = Colours[(At + 1) % Colours.length].copy
+		list str Colors = PALETTE.split " "
+		int At = (int)Colors.find(S.Parts[Current].Color)
+		S.Parts[Current].Color = Colors[(At + 1) % Colors.length].copy
 		say_done S.Parts[Current].Name + " is " + S.Parts[Current].Color
 		show_all
 	}

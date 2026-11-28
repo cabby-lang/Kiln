@@ -1,5 +1,5 @@
 // Kiln's model, without a window: shapes made, changed, and written to a
-// .glb file and read back. (Run from apps/kiln: cabby tests/model-test.cby)
+// .glb file and read back. (Run from the kiln folder: cabby tests/model-test.cby)
 //> a cube: 8 corners, 6 faces, 12 edges
 //> its top faces 0.0 1.0 0.0
 //> its top extruded, a metre up: 12 corners, 10 faces, 20 edges
@@ -13,7 +13,7 @@
 //> a cone: 9 corners, 9 faces, 16 edges
 //> a sphere: 42 corners, 48 faces, 88 edges
 //> a cube drawn: 8 points, 12 triangles
-//> colours: 0.2159 #ff8000
+//> colors: 0.2159 #ff8000
 //> read back, cube #e06030 at 2.0: 8 corners, 6 faces, 12 edges
 //> read back, sphere #c8c8c8 at 0.0: 42 corners, 48 faces, 88 edges
 //> read back, cube.2 #c8c8c8 at 0.0: 8 corners, 6 faces, 12 edges
@@ -70,7 +70,7 @@ int main {
 	list int Tris
 	cube_part(1).triangles_into Points, Tris
 	println "a cube drawn:", Points.length / 3, "points,", Tris.length / 3, "triangles"
-	println "colours:", r4(light_of("#ff8000")[1]), color_of(1, 0.2158605, 0)
+	println "colors:", r4(light_of("#ff8000")[1]), color_of(1, 0.2158605, 0)
 	scene S
 	S.keep
 	part Box = cube_part 1

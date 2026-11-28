@@ -5,7 +5,7 @@ begin with, and more as it's needed. It reads and writes `.glb` files (the
 3D quest's models are `.glb`), and it's scripted in Cabby, as Blender is
 in Python.
 
-Kiln needs [Cabby](https://github.com/cabby-lang/cabby) 1.56.0 or newer,
+Kiln needs [Cabby](https://github.com/cabby-lang/cabby) 1.60.0 or newer,
 built with its world library (SDL 3). Then, in this folder:
 
 ```text
@@ -31,13 +31,19 @@ What's here:
 | File | What it is |
 |---|---|
 | `kiln.cby` | starts the editor, on the model named (or `untitled.glb`) |
-| `editor.hby` | the editor: the window, the view, choosing, the keys; bones, posing and the animation |
+| `editor.hby` | the editor: the window, the view, the toolbars, choosing, the keys; bones, posing and the animation |
+| `tools.hby` | what's on the toolbars: each tool's label, key and hint |
 | `model.hby`, `model.cby` | the model: parts made of corners and faces, what's done to them, and `.glb` files read and written |
 | `examples/` | scripts: `figure.cby` makes a small figure, rigged, that waves |
 | `Makefile`, `kiln.desktop`, `icons/kiln.svg` | Kiln compiled and installed, with its launcher and icon |
 | `tests/` | its tests, and `run.sh`, which runs them (interpreted, or `tests/run.sh cabby compile`) |
 
 ## The editor
+
+Across the top are the modes (Object, Edit, Bones, Pose), and Undo, Save
+and Script; down the left, the tools for the mode, each with its key. Rest
+the mouse on a button and a hint says what it does. A click on a button
+does what its key does: the keys are below, and on the buttons.
 
 The view: the **middle mouse button** (or **Alt** and the left) drags it
 round what it looks at, with **Shift** across; the **wheel** (or `=` and

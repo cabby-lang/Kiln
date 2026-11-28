@@ -1,0 +1,25 @@
+// Kiln's toolbars, following a script, with the mouse alone: Add, then
+// Cube; Edit, Faces, the top clicked, Extrude, and pulled up; Object, Copy,
+// and Undo; Bones, Add bone; Pose, nothing clicked (no bone chosen), then
+// the bone clicked (chosen: a click in pose mode chose corners before), and
+// Key. And last, the mouse resting on Save, its hint shown.
+//> added cube
+//> extruded 1 face
+//> done
+//> copied to cube.2
+//> undone
+//> added bone bone
+//> keyed 1 bone at frame 0
+//> pose mode, bone 0 chosen
+//> the hint: Save  (Ctrl-S)
+// script: frames 2; point 60 60; frames 1; hold mouse left; frames 1; release mouse left; frames 1; point 255 60; frames 1; hold mouse left; frames 1; release mouse left; frames 1; point 128 19; frames 1; hold mouse left; frames 1; release mouse left; frames 1; point 60 124; frames 1; hold mouse left; frames 1; release mouse left; frames 1; point 394 266; frames 1; hold mouse left; frames 1; release mouse left; frames 1; point 60 284; frames 1; hold mouse left; frames 1; release mouse left; frames 1; point 394 200; frames 2; tap enter; frames 1; point 40 19; frames 1; hold mouse left; frames 1; release mouse left; frames 1; point 60 188; frames 1; hold mouse left; frames 1; release mouse left; frames 1; point 510 19; frames 1; hold mouse left; frames 1; release mouse left; frames 1; point 218 19; frames 1; hold mouse left; frames 1; release mouse left; frames 1; point 60 60; frames 1; hold mouse left; frames 1; release mouse left; frames 1; point 300 19; frames 1; hold mouse left; frames 1; release mouse left; frames 1; point 700 450; frames 1; hold mouse left; frames 1; release mouse left; frames 1; point 400 290; frames 1; hold mouse left; frames 1; release mouse left; frames 1; point 60 124; frames 1; hold mouse left; frames 1; release mouse left; frames 1; point 632 19; frames 30; close
+
+use local ../editor
+
+int main {
+	kiln_editor K
+	K.Path = "tests/toolbar.glb"
+	K.run
+	println K.Mode + " mode, bone", K.Bone, "chosen"
+	println "the hint:", K.HintTitle.text
+}

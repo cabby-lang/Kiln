@@ -1,23 +1,36 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
- <!-- Kiln's icon, in the Papirus style: flat colors, a shadow below, light from above -->
- <ellipse cx="32" cy="57" rx="26" ry="4" style="opacity:0.2"/>
- <!-- the ground it stands on -->
- <rect x="6" y="50" width="52" height="7" rx="2" style="fill:#7a4a33"/>
- <rect x="6" y="50" width="52" height="3" rx="1.5" style="fill:#94593d"/>
- <!-- the chimney -->
- <rect x="38" y="6" width="9" height="16" rx="1.5" style="fill:#a65a3a"/>
- <rect x="36.5" y="4" width="12" height="4" rx="1.5" style="fill:#8c4a2f"/>
- <!-- the dome -->
- <path d="M 8,52 C 8,26 18,13 32,13 46,13 56,26 56,52 Z" style="fill:#d97a4e"/>
- <path d="M 32,13 C 46,13 56,26 56,52 H 44 C 44,30 40,17 32,13 Z" style="fill:#c4683f"/>
- <!-- the courses of bricks -->
- <path d="M 12.5,30 H 51.5 M 9.5,40 H 54.5" style="fill:none;stroke:#b85d36;stroke-width:1.6"/>
- <path d="M 24,13.5 V 30 M 40,13.5 V 30 M 18,30 V 40 M 32,30 V 40 M 46,30 V 40 M 13,40 V 52 M 51,40 V 52" style="fill:none;stroke:#b85d36;stroke-width:1.6"/>
- <!-- the door, and the fire in it -->
- <path d="M 21,52 V 41 C 21,34.5 26,30.5 32,30.5 38,30.5 43,34.5 43,41 V 52 Z" style="fill:#8c4a2f"/>
- <path d="M 23.5,52 V 41.5 C 23.5,36.5 27.5,33 32,33 36.5,33 40.5,36.5 40.5,41.5 V 52 Z" style="fill:#3b2219"/>
- <path d="M 25,52 C 25,46 28,44 29,39 31.5,42 32,44 33,41 35.5,44 39,47 39,52 Z" style="fill:#ff8a3d"/>
- <path d="M 28,52 C 28,48.5 30,47 31,44 33,46.5 33.5,47 34.5,45.5 36,48 36.5,50 36.5,52 Z" style="fill:#ffd166"/>
- <!-- a wireframe cube, glowing, being fired -->
- <path d="M 32,46.2 35.2,48 V 51.5 L 32,53.3 28.8,51.5 V 48 Z M 28.8,48 32,49.8 35.2,48 M 32,49.8 V 53.3" style="fill:none;stroke:#fff5d6;stroke-width:0.9;stroke-linejoin:round"/>
+ <!-- Kiln's icon, in the Papirus style: flat colors, a shadow below, light from above. A steel kiln,
+      firing a cube. -->
+ <ellipse cx="32" cy="58" rx="25" ry="3.5" style="opacity:0.2"/>
+ <!-- its legs -->
+ <rect x="12" y="50" width="4" height="8" rx="1" style="fill:#3a424a"/>
+ <rect x="48" y="50" width="4" height="8" rx="1" style="fill:#3a424a"/>
+ <!-- the flue, on top -->
+ <rect x="40" y="5" width="7" height="8" rx="1" style="fill:#59646e"/>
+ <rect x="38.5" y="4" width="10" height="3" rx="1" style="fill:#47515a"/>
+ <!-- the body -->
+ <rect x="7" y="11" width="50" height="42" rx="3" style="fill:#7d8a96"/>
+ <path d="M 46,11 H 54 A 3,3 0 0 1 57,14 V 50 A 3,3 0 0 1 54,53 H 46 Z" style="fill:#6b7783"/>
+ <rect x="7" y="11" width="50" height="5" rx="3" style="fill:#909daa"/>
+ <rect x="7" y="48" width="50" height="5" rx="2" style="fill:#5f6b76"/>
+ <!-- the door, bolted -->
+ <rect x="11" y="18" width="32" height="28" rx="2" style="fill:#5f6b76"/>
+ <rect x="12" y="19" width="30" height="26" rx="1.5" style="fill:#6b7783"/>
+ <circle cx="14.5" cy="21.5" r="1" style="fill:#4a545d"/>
+ <circle cx="39.5" cy="21.5" r="1" style="fill:#4a545d"/>
+ <circle cx="14.5" cy="42.5" r="1" style="fill:#4a545d"/>
+ <circle cx="39.5" cy="42.5" r="1" style="fill:#4a545d"/>
+ <!-- its window, and the fire in it -->
+ <rect x="17" y="23" width="20" height="18" rx="2" style="fill:#3b2219"/>
+ <rect x="18.5" y="24.5" width="17" height="15" rx="1" style="fill:#ff8a3d"/>
+ <rect x="21" y="27" width="12" height="10" rx="1" style="fill:#ffd166"/>
+ <path d="M 27,27.6 31,29.8 V 34.2 L 27,36.4 23,34.2 V 29.8 Z M 23,29.8 27,32 31,29.8 M 27,32 V 36.4" style="fill:none;stroke:#fff5d6;stroke-width:1.1;stroke-linejoin:round"/>
+ <!-- the handle -->
+ <rect x="40" y="26" width="2.5" height="12" rx="1.25" style="fill:#d3dae0"/>
+ <!-- the controls: a display, a dial, a light -->
+ <rect x="47" y="19" width="7" height="5" rx="1" style="fill:#263038"/>
+ <rect x="48" y="20.5" width="5" height="2" rx="0.5" style="fill:#ff9a4d"/>
+ <circle cx="50.5" cy="31" r="3" style="fill:#d3dae0"/>
+ <rect x="50" y="28.2" width="1" height="3" style="fill:#47515a"/>
+ <circle cx="50.5" cy="40" r="1.4" style="fill:#ff6b3d"/>
 </svg>

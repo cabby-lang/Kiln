@@ -5,13 +5,26 @@ begin with, and more as it's needed. It reads and writes `.glb` files (the
 3D quest's models are `.glb`), and it's scripted in Cabby, as Blender is
 in Python.
 
-Kiln needs [Cabby](https://github.com/cabby-lang/cabby), built with its
-world library (SDL 3). Then, in this folder:
+Kiln needs [Cabby](https://github.com/cabby-lang/cabby) 1.56.0 or newer,
+built with its world library (SDL 3). Then, in this folder:
 
 ```text
-cabby kiln.cby [model.glb]      (the editor)
-tests/run.sh                    (its tests: or tests/run.sh path/to/cabby)
+cabby kiln.cby [model.glb]      (the editor, interpreted)
+make                            (kiln, compiled: one program)
+make install                    (for you: ~/.local/bin/kiln, its launcher and icon)
+make test                       (its tests, interpreted and compiled)
 ```
+
+`make install` needs no sudo. It puts `kiln` in `~/.local/bin`, and
+`kiln.desktop` and the icon in `~/.local/share`, so a launcher that reads
+`.desktop` files (wofi, fuzzel, j4-dmenu-desktop, a desktop's menu) shows
+Kiln with its icon, and opens a `.glb` with it. Plain `dmenu_run` (or
+Sway's `wmenu`) runs programs by name from your PATH: there, `kiln` is
+found when `~/.local/bin` is in your PATH. `make CABBY=path/to/cabby`
+compiles with a cabby that isn't installed, and `make install
+PREFIX=/usr/local` (with sudo) installs it for everyone. Started with no
+model, Kiln makes `untitled.glb` in the folder it's started in (your home
+folder, from a launcher).
 
 What's here:
 
@@ -21,6 +34,7 @@ What's here:
 | `editor.hby` | the editor: the window, the view, choosing, the keys; bones, posing and the animation |
 | `model.hby`, `model.cby` | the model: parts made of corners and faces, what's done to them, and `.glb` files read and written |
 | `examples/` | scripts: `figure.cby` makes a small figure, rigged, that waves |
+| `Makefile`, `kiln.desktop`, `icons/kiln.svg` | Kiln compiled and installed, with its launcher and icon |
 | `tests/` | its tests, and `run.sh`, which runs them (interpreted, or `tests/run.sh cabby compile`) |
 
 ## The editor

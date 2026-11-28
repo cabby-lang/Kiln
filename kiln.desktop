@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Kiln
+GenericName=3D Modeller
+Comment=A small 3D modeller, scripted in Cabby
+Exec=kiln %f
+Icon=kiln
+Terminal=false
+Categories=Graphics;3DGraphics;
+MimeType=model/gltf-binary;
+Keywords=3D;model;glb;gltf;modeller;

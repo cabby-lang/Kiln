@@ -30,6 +30,11 @@ jobs:
         run: |
           tests/run.sh cabby/cabby run
           tests/run.sh cabby/cabby compile
+      - name: Compile and install
+        run: |
+          make CABBY=cabby/cabby
+          make install CABBY=cabby/cabby PREFIX="$RUNNER_TEMP/kiln"
+          test -x "$RUNNER_TEMP/kiln/bin/kiln"
 
   mac:
     runs-on: macos-15
@@ -48,3 +53,8 @@ jobs:
         run: |
           tests/run.sh cabby/cabby run
           tests/run.sh cabby/cabby compile
+      - name: Compile and install
+        run: |
+          make CABBY=cabby/cabby
+          make install CABBY=cabby/cabby PREFIX="$RUNNER_TEMP/kiln"
+          test -x "$RUNNER_TEMP/kiln/bin/kiln"

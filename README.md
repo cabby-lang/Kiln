@@ -5,7 +5,7 @@ begin with, and more as it's needed. It reads and writes `.glb` files (the
 3D quest's models are `.glb`), and it's scripted in Cabby, as Blender is
 in Python.
 
-Kiln needs [Cabby](https://github.com/cabby-lang/cabby) 1.67.0 or newer,
+Kiln needs [Cabby](https://github.com/cabby-lang/cabby) 1.68.0 or newer,
 built with its world library (SDL 3). Then, in this folder:
 
 ```text
@@ -63,6 +63,13 @@ blue z.
 | From the top, or the bottom | **Keypad 7**, **Ctrl Keypad 7** |
 | From the north (-z: the way models face, so their front), or the south | **Keypad 1**, **Ctrl Keypad 1** |
 | From the east (+x), or the west | **Keypad 3**, **Ctrl Keypad 3** |
+
+A view is named for the side it's seen from, not the way it looks: North
+stands in the north, looking south, at the model's north side (its
+front). So in the North view, east is on the left; in the West view
+(looking east), north is on the left; in the East view (looking west),
+north is on the right. From the top, north is up and east is to the
+right, as on a map.
 
 In **object mode**, a click chooses a part (its edges orange). **Tab**
 edits it, and back. In **edit mode**, **1**, **2** and **3** choose

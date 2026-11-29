@@ -505,6 +505,12 @@ object action {
 		Keys.add key{B, Time, Turn}
 	}
 
+	// a key added, without looking for one at the same time to change (a
+	// file's keys: each its own)
+	void add_key int B, double Time, const quat &Turn {
+		Keys.add key{B, Time, Turn}
+	}
+
 	// bone B's turn at Time: between the keys either side (or the nearest,
 	// before the first or after the last); As, with none
 	quat turn_at int B, double Time, const quat &As const {
@@ -611,6 +617,17 @@ object scene {
 		return (int)Bones.length - 1
 	}
 
+	// whether any bone's turned from rest (none: everything's where it is
+	// at rest, and posing needn't be worked out)
+	bool posed const {
+		for B in Bones {
+			if fabs(B.Turn.W) < 0.9999999 {
+				return true
+			}
+		}
+		return false
+	}
+
 	// bone B as it's posed: which way it's turned altogether (its own
 	// turn, after its parent's), and where its head is
 	quat posed_turn int B const {
@@ -645,12 +662,21 @@ object scene {
 		if !Parts[I].skinned || Bones.length == 0 {
 			return Parts[I].Points.copy
 		}
+		list quat Turns                 // (each bone's turn and head, worked out once: not for every corner)
+		list point3 Heads
+		for B in Bones.length {
+			Turns.add posed_turn((int)B)
+			Heads.add posed_head((int)B)
+		}
 		list point3 Out
 		for C in Parts[I].Points.length {
 			point3 Rest = {Parts[I].Points[C].X + Parts[I].AtX, Parts[I].Points[C].Y + Parts[I].AtY, Parts[I].Points[C].Z + Parts[I].AtZ}
 			point3 Sum = {0, 0, 0}
 			for K in Parts[I].Joints[C].length {
-				point3 Moved = posed_by Parts[I].Joints[C][K], Rest
+				int B = Parts[I].Joints[C][K]
+				point3 From = {Rest.X - Bones[B].Head.X, Rest.Y - Bones[B].Head.Y, Rest.Z - Bones[B].Head.Z}
+				point3 Turned = quat_apply Turns[B], From
+				point3 Moved = {Heads[B].X + Turned.X, Heads[B].Y + Turned.Y, Heads[B].Z + Turned.Z}
 				double W = Parts[I].Weights[C][K]
 				Sum.X += Moved.X * W
 				Sum.Y += Moved.Y * W

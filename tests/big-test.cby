@@ -1,0 +1,20 @@
+// Kiln's editor, with a big part (a sphere of 19,802 corners and 20,000
+// faces), following a script: chosen (its edges, 40,000 of them, drawn as
+// one shape, not a shape each: tens of thousands were slow to draw), moved
+// whole (only its place changes as it follows the mouse: nothing's made
+// again), then into edit mode, every corner chosen: its edges and corners,
+// all chosen, one shape again.
+//> moved 2.66 m (2.18, 0.00, -1.53 m)
+//> edit mode: 1 shape drawn over it, 19802 corners chosen
+// script: frames 2; point 400 300; hold mouse left; frames 1; release mouse left; frames 1; tap g; frames 1; point 500 300; frames 1; point 600 300; frames 1; tap enter; frames 1; tap tab; frames 1; tap a; frames 1; close
+
+use local ../editor
+
+int main {
+	kiln_editor K
+	K.Path = "untitled.glb"
+	part Ball = sphere_part 100, 200, 2
+	K.S.Parts.add Ball
+	K.run
+	println K.Mode + " mode:", K.Marks.length, "shape drawn over it,", K.Points.length, "corners chosen"
+}

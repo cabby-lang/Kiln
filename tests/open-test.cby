@@ -1,0 +1,36 @@
+// Kiln's editor, following a script: a cube added, and moved, from the
+// north, orthographic; then Add (Shift-A) and Edit clicked, with Add's
+// shapes still out (more buttons shown than there were once made: that
+// panicked). Saved, and a plane added: then Open (Ctrl-O), the name typed
+// with a slip ("gxx": the two x's chosen with Shift-Left and typed over),
+// and more on the end, taken off by Backspace, held. Kiln asks first, as
+// the plane isn't saved (Enter: open it all the same); then the model as
+// it was saved, opened, the plane gone.
+//> added cube
+//> moved 0.80 m (-0.80, 0.00, 0.00 m)
+//> where should it be saved?
+//> saved tests/open-model.glb
+//> added a plane to cube
+//> which model?
+//> This model has changes not saved. Open again (or Enter) to leave them.
+//> opened tests/open-model.glb
+//> the name: open-model.glb
+//> 1 part, cube: 8 corners
+//> object mode, part -1 chosen, changed false
+// script: frames 2; hold shift; tap a; release shift; frames 1; tap 1; frames 2; tap keypad 1; frames 1; tap keypad 5; frames 1; point 400 300; frames 1; tap g; frames 1; point 460 300; frames 2; tap enter; frames 2; hold shift; tap a; release shift; frames 1; point 61 21; frames 1; hold mouse left; frames 1; release mouse left; frames 2; tap escape; frames 1; hold ctrl; tap s; release ctrl; frames 2; type tests/open-model; frames 1; tap enter; frames 2; hold shift; tap a; release shift; frames 1; tap 2; frames 2; hold ctrl; tap o; release ctrl; frames 2; type open-model.gxx; frames 1; hold shift; tap left; frames 1; tap left; frames 1; release shift; frames 1; type lbzzzzzz; frames 1; hold backspace; frames 38; release backspace; frames 2; tap enter; frames 2; tap enter; frames 2; close
+
+use files
+use local ../editor
+
+int main {
+	kiln_editor K
+	K.Path = "untitled.glb"
+	K.run
+	println "the name:", K.BoxName
+	println K.S.Parts.length, "part,", K.S.Parts[0].Name + ":", K.S.Parts[0].Points.length, "corners"
+	println K.Mode + " mode, part", K.Current, "chosen, changed", K.changed
+	files.delete "tests/open-model.glb"
+	if files.exists "tests/open-model.kiln" {
+		files.delete "tests/open-model.kiln"
+	}
+}

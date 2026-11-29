@@ -23,7 +23,7 @@ Sway's `wmenu`) runs programs by name from your PATH: there, `kiln` is
 found when `~/.local/bin` is in your PATH. `make CABBY=path/to/cabby`
 compiles with a cabby that isn't installed, and `make install
 PREFIX=/usr/local` (with sudo) installs it for everyone. Started with no
-model, Kiln starts a new one, and the first time it's saved, the desktop's
+model, Kiln starts a new one, and the first time it's saved, Kiln's
 file box asks where (so nothing's saved over by mistake).
 
 What's here:
@@ -82,6 +82,7 @@ corners, edges or faces; a click chooses the nearest to the mouse, and
 | **C** | The part's next color. |
 | **F5** | Runs the model's script on it (below). |
 | **Ctrl-S**, **Ctrl-Shift-S**, **Ctrl-Z** | Saves the `.glb` (the first time, if Kiln wasn't given a name, its file box asks where); saves it somewhere else (Save as); undoes the last change. |
+| **Ctrl-O** | Opens another model (a `.glb`, and its photos from its `.kiln`) in place of this one, from the file box. With changes not saved, it asks first. |
 
 ### Snapping, and sizes
 
@@ -100,13 +101,20 @@ metre a square.
 
 ### The file box
 
-Saving for the first time, Save as, and choosing a photo open Kiln's own
-file box, in its window (not a window of its own, which a tiling window
-manager, as Sway is, would tile). It shows the folder (**Up** goes to the
+Saving for the first time, Save as, Open, and choosing a photo open
+Kiln's own file box, in its window (not a window of its own, which a
+tiling window manager, as Sway is, would tile). It shows the folder (**Up** goes to the
 one above), its folders and the files of the kind wanted; a click on a
 folder goes into it, on a file chooses it. Type a name (one with a `/`
 goes from the folder shown); **Enter** saves, or opens; **Escape**
-cancels. Saving over a model that's there asks first.
+cancels. Saving over a model that's there asks first, and so does opening
+another with changes to this one not saved.
+
+The name is edited as text is anywhere: the arrows, **Home** and **End**
+move the cursor; with **Shift**, they choose some of it, as a drag,
+**Shift**-click and **Ctrl-A** (all of it) do (typing replaces what's
+chosen); **Backspace** and **Delete**, held, go on deleting. Saving, the
+name starts chosen, so typing replaces it.
 
 ### Reference photos
 

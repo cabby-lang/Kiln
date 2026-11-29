@@ -559,6 +559,7 @@ object scene {
 	list bone Bones                 // its armature (rigging)
 	list action Actions             // its animations
 	list kept_scene Before          // (each time something's changed, how it was)
+	long Changes                    // how many changes there have been, less those undone
 
 	// how it is now, kept, before something's changed (to undo it)
 	void keep {
@@ -573,6 +574,7 @@ object scene {
 			Now.Actions.add A.copy
 		}
 		Before.add Now
+		Changes++
 		if Before.length > 100 {
 			Before.remove_at 0
 		}
@@ -584,6 +586,7 @@ object scene {
 			return false
 		}
 		kept_scene Last = Before.take_last
+		Changes--
 		Parts.clear
 		Bones.clear
 		Actions.clear

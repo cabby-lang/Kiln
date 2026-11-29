@@ -10,7 +10,7 @@
 //> done
 //> skinned cylinder to 2 bones
 //> keyed 2 bones at frame 0
-//> turned bone.2
+//> turned bone.2 147.4 degrees
 //> keyed 2 bones at frame 24
 //> saved tests/pose.glb
 //> 1 part, 2 bones, 1 animation

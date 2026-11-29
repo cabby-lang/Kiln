@@ -29,6 +29,11 @@ const double ICON = 22               // its icon
 const double GAP = 4                 // between buttons
 const int BUTTONS = 40               // buttons made, for whatever's shown
 const int HINT_AFTER = 24            // frames the mouse rests on a button before its hint
+const double SNAP_NEAR = 18          // pixels: how near the mouse a place is, for a move to snap to it
+const double SNAP_SHOWN = 170        // pixels: how near, for it to be shown as one it could
+const int SNAP_DOTS = 80             // dots made, to show them
+const double SNAP_STEP = 0.1         // metres: a move snaps to these, with nothing near to snap to
+const double TURN_STEP = 5           // degrees: a turn snaps to these
 const str BAR_COLOR = "#1e1e21f0"
 const str BUTTON_COLOR = "#2e2e33f0"
 const str HOVER_COLOR = "#4a4a54f8"
@@ -77,6 +82,10 @@ object kiln_editor : world.window {
 	list double BoxX                // and where
 	list double BoxY
 	bool Flat                       // the view orthographic (no perspective)
+	list world.panel SnapDots       // the places a move could snap to, shown (Ctrl held)
+	point3 Anchor                   // what's moved, from: the corner of it nearest the mouse, as it began
+	point3 Moved                    // how far it's moved, now (for the words)
+	double Amount                   // how far it's turned (degrees), or scaled (times)
 	int Hover                       // the button the mouse is on (-1: none)
 	int Rested                      // frames it's been there
 	world.panel HintBox             // the hint, beside it
@@ -284,12 +293,15 @@ object kiln_editor : world.window {
 	void show_words {
 		str Name = "nothing chosen"
 		if Current >= 0 {
-			Name = S.Parts[Current].Name.copy
+			Name = S.Parts[Current].Name + ", " + size_of(S.Parts[Current].all_points)
 		}
 		if Mode == "bones" || Mode == "pose" {
 			Name = "no bone chosen"
 			if Bone >= 0 {
-				Name = "bone " + S.Bones[Bone].Name
+				point3 H = S.Bones[Bone].Head
+				point3 T = S.Bones[Bone].Tail
+				double Long = sqrt((T.X - H.X) * (T.X - H.X) + (T.Y - H.Y) * (T.Y - H.Y) + (T.Z - H.Z) * (T.Z - H.Z))
+				Name = "bone " + S.Bones[Bone].Name + ", " + metres(Long) + " long"
 			}
 		}
 		str Called = Path.copy
@@ -309,12 +321,16 @@ object kiln_editor : world.window {
 				Choosing = "corners"
 			}
 			Line += "  |  choosing " + Choosing + "  |  " + count(Points.length, "corner") + ", " + count(Faces.length, "face") + " chosen"
+			if Points.length > 1 {
+				Line += ", " + size_of(Points)
+			}
 		}
+		Line += "  |  grid: 1 m squares"
 		Top.set_text Line
 		if Adding {
 			Help.set_text "Add: click a shape, or 1 to 6  (Escape: none)"
 		} else if Doing != "" {
-			Help.set_text Doing + ": move the mouse  X Y Z: only that way  click or Enter: done  Escape: as it was"
+			Help.set_text amount_text + "   X Y Z: one way   Ctrl: snap   Enter: done   Esc: undo"
 		} else {
 			Help.set_text ""
 		}
@@ -326,6 +342,12 @@ object kiln_editor : world.window {
 	// made once, in the order they're drawn: the backs, the buttons, the
 	// words, and the hint in front of everything
 	void make_toolbars {
+		for I in SNAP_DOTS {
+			world.panel Dot = add_panel 0, 0, 7, 7, "#e8e8f0d0"
+			Dot.set_round 3.5
+			Dot.set_visible false
+			SnapDots.add Dot
+		}
 		Header = add_panel 0, 0, width, BAR, BAR_COLOR
 		Footer = add_panel 0, height - FOOT, width, FOOT, BAR_COLOR
 		for I in BUTTONS {
@@ -827,9 +849,9 @@ object kiln_editor : world.window {
 			Pitch += Dy * 0.4
 		}
 		if key_hold "left" {
-			Yaw += 1.5
+			Yaw -= 1.5                  // (the view goes round to the left, as up goes up)
 		} else if key_hold "right" {
-			Yaw -= 1.5
+			Yaw += 1.5
 		}
 		if key_hold("up") && !key_hold("shift") {
 			Pitch += 1
@@ -926,6 +948,8 @@ object kiln_editor : world.window {
 			Away = 7
 			return
 		}
+		Yaw = 35                        // (from where it began, a little to the side, and above)
+		Pitch = 28
 		LookX = (Lo.X + Hi.X) / 2
 		LookY = (Lo.Y + Hi.Y) / 2
 		LookZ = (Lo.Z + Hi.Z) / 2
@@ -1242,7 +1266,25 @@ object kiln_editor : world.window {
 		FromX = mouse_x
 		FromY = mouse_y
 		Middle = S.Parts[Current].middle_of moving
+		anchor_at_mouse
 		show_words
+	}
+
+	// the corner of what's moving nearest the mouse, where it is now: a
+	// snapping move puts it on the place snapped to
+	void anchor_at_mouse {
+		double Near = 1000000
+		Anchor = point3{Middle.X + S.Parts[Current].AtX, Middle.Y + S.Parts[Current].AtY, Middle.Z + S.Parts[Current].AtZ}
+		Moved = point3{0, 0, 0}
+		Amount = 0
+		for C in moving {
+			point3 W = world_of S.Parts[Current], C
+			double D = from_mouse W.X, W.Y, W.Z
+			if D < Near {
+				Near = D
+				Anchor = W
+			}
+		}
 	}
 
 	// the corners that move: those chosen, or (object mode) all of them
@@ -1272,14 +1314,18 @@ object kiln_editor : world.window {
 			scale_by
 		}
 		show_current
+		show_words
 		if key_press("mouse left") || key_press("enter") {
+			str Done = amount_text
 			Doing = ""
-			say_done "done"
+			hide_snaps
+			say_done Done
 			show_all
 		} else if key_press("escape") || key_press("mouse right") {
 			S.Parts[Current] = Was.copy
 			S.undo
 			Doing = ""
+			hide_snaps
 			say_done "put back"
 			show_all
 		}
@@ -1288,7 +1334,8 @@ object kiln_editor : world.window {
 	// the mouse's way across the window, as a way in the scene, as far
 	// as it seems to have gone there; along one axis, only that way
 	void move_by double Dx, double Dy {
-		point3 Way = mouse_way Dx, Dy
+		point3 Way = snapped mouse_way(Dx, Dy), Anchor, -1
+		Moved = Way
 		if Mode == "object" {
 			S.Parts[Current].AtX += Way.X
 			S.Parts[Current].AtY += Way.Y
@@ -1305,6 +1352,15 @@ object kiln_editor : world.window {
 		double X = (cos(A) * Dx - sin(A) * sin(Up) * Dy) * K
 		double Y = -cos(Up) * Dy * K
 		double Z = (-sin(A) * Dx - cos(A) * sin(Up) * Dy) * K
+		return along_axis point3{X, Y, Z}
+	}
+
+	// only as much of a move as goes the way it's kept to: an axis, or an
+	// extrusion's way (its normal)
+	point3 along_axis const point3 &Way const {
+		double X = Way.X
+		double Y = Way.Y
+		double Z = Way.Z
 		if Axis == "x" {
 			Y = 0
 			Z = 0
@@ -1323,6 +1379,178 @@ object kiln_editor : world.window {
 		return point3{X, Y, Z}
 	}
 
+	// ---- snapping (Ctrl held, while something follows the mouse)
+
+	// a move, snapped: From (what's moved) onto the place nearest the
+	// mouse that it could go to (a corner, an edge's or a face's middle, a
+	// bone's end, where the grid's lines cross), kept to its axis; or, with
+	// none near, to tenths of a metre. Without Ctrl, as it is. (Skip: a
+	// bone whose ends aren't places to snap to, -1 for none)
+	point3 snapped point3 Way, point3 From, int Skip {
+		if !key_hold "ctrl" {
+			hide_snaps
+			return Way
+		}
+		point3 Target
+		if snap_target Target, Skip {
+			return along_axis point3{Target.X - From.X, Target.Y - From.Y, Target.Z - From.Z}
+		}
+		return point3{to_step(Way.X, SNAP_STEP), to_step(Way.Y, SNAP_STEP), to_step(Way.Z, SNAP_STEP)}
+	}
+
+	double to_step double V, double Step const {
+		return round(V / Step) * Step
+	}
+
+	// the places a move could snap to, shown as dots near the mouse (the
+	// one it will, orange); true, and Target, if one's near enough
+	bool snap_target point3 &Target, int Skip {
+		list point3 Places = snap_places Skip
+		double Near = SNAP_NEAR
+		int Best = -1
+		list int Shown
+		for I in Places.length {
+			double D = from_mouse Places[I].X, Places[I].Y, Places[I].Z
+			if D < SNAP_SHOWN && Shown.length < SNAP_DOTS {
+				Shown.add (int)I
+			}
+			if D < Near {
+				Near = D
+				Best = (int)I
+			}
+		}
+		for N in SNAP_DOTS {
+			if N >= Shown.length {
+				SnapDots[N].set_visible false
+				continue
+			}
+			point3 P = Places[Shown[N]]
+			double Sx = screen_x P.X, P.Y, P.Z
+			double Sy = screen_y P.X, P.Y, P.Z
+			double Size = 7
+			str Color = "#e8e8f0c0"
+			if Shown[N] == Best {
+				Size = 12
+				Color = CHOSEN.copy
+			}
+			SnapDots[N].move_to Sx - Size / 2, Sy - Size / 2
+			SnapDots[N].set_size Size, Size
+			SnapDots[N].set_round Size / 2
+			SnapDots[N].set_color Color
+			SnapDots[N].set_visible true
+		}
+		if Best < 0 {
+			return false
+		}
+		Target = Places[Best]
+		return true
+	}
+
+	void hide_snaps {
+		for Dot in SnapDots {
+			Dot.set_visible false
+		}
+	}
+
+	// every place a move could snap to: the corners, edges' middles and
+	// faces' middles of every part (not of what's moving), the bones' ends,
+	// and where the grid's lines cross on the ground
+	list point3 snap_places int Skip const {
+		list point3 Places
+		lookup str bool Moving
+		bool Parts = Doing == "move" || Doing == "turn" || Doing == "scale"
+		if Parts && Current >= 0 {
+			for C in moving {
+				Moving[C.text] = true
+			}
+		}
+		for I in S.Parts.length {
+			bool Mine = Parts && I == Current
+			if Mine && Mode == "object" {
+				continue                // (all of it is moving)
+			}
+			for C in S.Parts[I].Points.length {
+				if !(Mine && Moving.contains(C.text)) {
+					Places.add world_of(S.Parts[I], (int)C)
+				}
+			}
+			list int Pairs = S.Parts[I].edges
+			for E in Pairs.length / 2 {
+				int A = Pairs[2 * E]
+				int B = Pairs[2 * E + 1]
+				if !(Mine && (Moving.contains(A.text) || Moving.contains(B.text))) {
+					point3 Pa = world_of S.Parts[I], A
+					point3 Pb = world_of S.Parts[I], B
+					Places.add point3{(Pa.X + Pb.X) / 2, (Pa.Y + Pb.Y) / 2, (Pa.Z + Pb.Z) / 2}
+				}
+			}
+			for Face in S.Parts[I].Faces {
+				bool Still = true
+				for C in Face {
+					if Mine && Moving.contains(C.text) {
+						Still = false
+					}
+				}
+				if Still {
+					point3 M = S.Parts[I].middle_of Face
+					Places.add point3{M.X + S.Parts[I].AtX, M.Y + S.Parts[I].AtY, M.Z + S.Parts[I].AtZ}
+				}
+			}
+		}
+		for B in S.Bones.length {
+			if B != Skip {
+				Places.add S.Bones[B].Head
+				Places.add S.Bones[B].Tail
+			}
+		}
+		for Gx in -5 to 5 {
+			for Gz in -5 to 5 {
+				Places.add point3{Gx, 0, Gz}
+			}
+		}
+		return Places
+	}
+
+	// how far what's following the mouse has gone, in words
+	str amount_text const {
+		if Doing == "turn" || Doing == "pose" {
+			return "turned " + (round(Amount * 10) / 10).text + " degrees"
+		} else if Doing == "scale" {
+			return "scaled " + (round(Amount * 100) / 100).text + " times"
+		}
+		double Far = sqrt Moved.X * Moved.X + Moved.Y * Moved.Y + Moved.Z * Moved.Z
+		str Along = metres(Moved.X) + ", " + metres(Moved.Y) + ", " + metres(Moved.Z)
+		return "moved " + metres(Far) + " (" + Along.replace(" m,", ",") + ")"
+	}
+
+	// a length, to the centimetre: "1.25 m"
+	str metres double V const {
+		double Cm = round(V * 100) / 100
+		if Cm == 0 {
+			Cm = 0                      // (not -0)
+		}
+		return Cm.text(2) + " m"
+	}
+
+	// how big the box round some corners of the part being looked after
+	// is: "1.00 x 2.00 x 1.00 m" (x across, y up, z deep)
+	str size_of const list int &Corners const {
+		if Current < 0 || Corners.length == 0 {
+			return ""
+		}
+		point3 Lo = S.Parts[Current].Points[Corners[0]]
+		point3 Hi = Lo
+		for C in Corners {
+			point3 P = S.Parts[Current].Points[C]
+			Lo = point3{lesser(Lo.X, P.X), lesser(Lo.Y, P.Y), lesser(Lo.Z, P.Z)}
+			Hi = point3{greater(Hi.X, P.X), greater(Hi.Y, P.Y), greater(Hi.Z, P.Z)}
+		}
+		str Across = metres Hi.X - Lo.X
+		str Up = metres Hi.Y - Lo.Y
+		str Deep = metres Hi.Z - Lo.Z
+		return Across[0 to Across.length - 3] + " x " + Up[0 to Up.length - 3] + " x " + Deep
+	}
+
 	// round the middle, as far as the mouse has gone round it on the
 	// window; round the axis that's towards the camera, unless one's said
 	void turn_by {
@@ -1332,6 +1560,10 @@ object kiln_editor : world.window {
 		double Before = atan2 FromY - Cy, FromX - Cx
 		double Now = atan2 mouse_y - Cy, mouse_x - Cx
 		double Degrees = (Before - Now) * 180 / HALF_TURN
+		if key_hold "ctrl" {
+			Degrees = to_step Degrees, TURN_STEP    // (snapped)
+		}
+		Amount = Degrees
 		str Round = Axis.copy
 		if Round == "" || Round == "normal" {
 			Round = facing_axis
@@ -1366,6 +1598,10 @@ object kiln_editor : world.window {
 		if Before > 1 {
 			K = Now / Before
 		}
+		if key_hold "ctrl" {
+			K = to_step K, 0.1             // (snapped: tenths)
+		}
+		Amount = K
 		double Kx = K
 		double Ky = K
 		double Kz = K
@@ -1499,6 +1735,8 @@ object kiln_editor : world.window {
 	}
 
 	void follow_from const str &What {
+		Moved = point3{0, 0, 0}
+		Amount = 0
 		Doing = What.copy
 		Axis = ""
 		FromX = mouse_x
@@ -1513,9 +1751,11 @@ object kiln_editor : world.window {
 	// a bone's tail, following the mouse (at rest)
 	void follow_tail {
 		keep_to_axis
-		point3 Way = mouse_way mouse_x - FromX, mouse_y - FromY
+		point3 Way = snapped mouse_way(mouse_x - FromX, mouse_y - FromY), WasTail, Bone
+		Moved = Way
 		S.Bones[Bone].Tail = point3{WasTail.X + Way.X, WasTail.Y + Way.Y, WasTail.Z + Way.Z}
 		show_bones
+		show_words
 		if finished {
 			say_done "done"
 		} else if put_back {
@@ -1555,6 +1795,10 @@ object kiln_editor : world.window {
 		double Cx = screen_x H.X, H.Y, H.Z
 		double Cy = screen_y H.X, H.Y, H.Z
 		double Degrees = (atan2(FromY - Cy, FromX - Cx) - atan2(mouse_y - Cy, mouse_x - Cx)) * 180 / HALF_TURN
+		if key_hold "ctrl" {
+			Degrees = to_step Degrees, TURN_STEP
+		}
+		Amount = Degrees
 		str Round = Axis.copy
 		if Round == "" || Round == "normal" {
 			Round = facing_axis
@@ -1566,8 +1810,9 @@ object kiln_editor : world.window {
 		}
 		S.Bones[Bone].Turn = quat_times quat_back(Above), Whole
 		show_pose
+		show_words
 		if finished {
-			say_done "turned " + S.Bones[Bone].Name
+			say_done "turned " + S.Bones[Bone].Name + " " + (round(Amount * 10) / 10).text + " degrees"
 		} else if put_back {
 			S.Bones[Bone].Turn = WasTurn
 			S.undo
@@ -1590,6 +1835,7 @@ object kiln_editor : world.window {
 	bool finished {
 		if key_press("mouse left") || key_press("enter") {
 			Doing = ""
+			hide_snaps
 			show_all
 			return true
 		}
@@ -1600,6 +1846,7 @@ object kiln_editor : world.window {
 	bool put_back {
 		if key_press("escape") || key_press("mouse right") {
 			Doing = ""
+			hide_snaps
 			return true
 		}
 		return false
@@ -1680,6 +1927,7 @@ object kiln_editor : world.window {
 		FromX = mouse_x
 		FromY = mouse_y
 		Middle = S.Parts[Current].middle_of Points
+		anchor_at_mouse
 		show_words
 	}
 

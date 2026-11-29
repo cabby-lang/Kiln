@@ -26,6 +26,7 @@ use local ../editor
 int main {
 	kiln_editor K
 	K.Path = "tests/pose.glb"
+	K.Named = true
 	K.run
 	scene S = load_glb "tests/pose.glb"
 	println S.Parts.length, "part,", S.Bones.length, "bones,", S.Actions.length, "animation"

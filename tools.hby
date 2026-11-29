@@ -26,7 +26,8 @@ list tool mode_tools {
 list tool file_tools {
 	list tool T
 	T.add tool_of("undo", "Undo", "Ctrl-Z", "Undoes the last change.")
-	T.add tool_of("save", "Save", "Ctrl-S", "Saves the model, as a .glb file.")
+	T.add tool_of("save", "Save", "Ctrl-S", "Saves the model, as a .glb file. The\nfirst time, it asks where.")
+	T.add tool_of("save_as", "Save as", "Ctrl-Shift-S", "Saves it somewhere else, or by\nanother name, asking where.")
 	T.add tool_of("script", "Script", "F5", "Runs the model's own script on it\n(house.cby for house.glb), and reads\nit again, with what the script did.")
 	return T
 }
@@ -57,6 +58,7 @@ list tool edit_tools {
 	T.add tool_of("extrude", "Extrude", "E", "Pulls the faces chosen out, the way\nthey face, with sides joining them.")
 	T.add tool_of("face", "Face", "F", "A face of the corners chosen, in the\norder they were chosen.")
 	T.add tool_of("merge", "Merge", "M", "Merges the corners chosen into one,\nat their middle.")
+	T.add tool_of("subdivide", "Subdivide", "W", "A corner in the middle of each edge\nbetween corners chosen, in the faces\nalong it: the new corners, chosen.")
 	T.add tool_of("delete", "Delete", "X", "Deletes what's chosen: corners (and\ntheir faces), or faces.")
 	T.add tool_of("add", "Add", "Shift-A", "Adds a shape to this part, where\nthe view looks.")
 	return T

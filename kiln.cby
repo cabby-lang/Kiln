@@ -2,9 +2,10 @@
 //
 //     cabby kiln.cby [model.glb]
 //
-// Opens the model (or a new one, saved as untitled.glb), in a window: the
-// middle mouse button (or Alt and the left) drags the view round, with
-// Shift across, and the wheel zooms. README.md says what the keys do.
+// Opens the model (or a new one, which asks where, the first time it's
+// saved), in a window: the middle mouse button (or Alt and the left) drags
+// the view round, with Shift across, and the wheel zooms. README.md says
+// what the keys do.
 
 use files
 use local editor
@@ -14,6 +15,7 @@ int main int Argc, str Argv[] {
 	K.Path = "untitled.glb"
 	if Argc > 1 {
 		K.Path = Argv[1].copy
+		K.Named = true                  // (saved there: it's the name it was given)
 		if files.exists K.Path {
 			K.S = load_glb K.Path
 		}

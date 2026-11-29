@@ -266,6 +266,48 @@ object part {
 		return Made
 	}
 
+	// the edges between chosen corners, split at their middles (Blender's
+	// subdivide): a new corner on each, put into every face along it,
+	// between its two ends, so no face comes apart. The new corners
+	list int subdivide const list int &Chosen {
+		lookup str bool Is
+		for C in Chosen {
+			Is[C.text] = true
+		}
+		list int Pairs = edges
+		lookup str int Middle             // "a b", a below b: the corner made on that edge
+		list int Made
+		for I in Pairs.length / 2 {
+			int A = Pairs[2 * I]
+			int B = Pairs[2 * I + 1]
+			if Is.contains(A.text) && Is.contains(B.text) {
+				point3 Pa = Points[A]
+				point3 Pb = Points[B]
+				int M = add_point((Pa.X + Pb.X) / 2, (Pa.Y + Pb.Y) / 2, (Pa.Z + Pb.Z) / 2)
+				Middle[A.text + " " + B.text] = M
+				Made.add M
+			}
+		}
+		for F in Faces.length {
+			list int Around
+			int Count = (int)Faces[F].length
+			for I in Count {
+				int A = Faces[F][I]
+				int B = Faces[F][(I + 1) % Count]
+				Around.add A
+				str Key = A.text + " " + B.text
+				if B < A {
+					Key = B.text + " " + A.text
+				}
+				if Middle.contains Key {
+					Around.add Middle[Key]  // (between A and B, as the face goes round)
+				}
+			}
+			Faces[F] = Around.copy
+		}
+		return Made
+	}
+
 	// the faces' way, together: the editor pulls an extrusion along it
 	point3 normal_of_faces const list int &Chosen const {
 		point3 Sum = {0, 0, 0}

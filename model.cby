@@ -681,27 +681,34 @@ static part read_mesh const json &Gltf, const bytes &Bin, const json &Mesh {
 	return P
 }
 
-// whether C is in the same flat plane as the face so far
+// whether C is in the same flat plane as the face so far: the plane of
+// its first corner and two more not in a line with it (a face's corners
+// can be in a line: one in the middle of an edge, as subdivide makes); and
+// if they all are, so far, any C is in a plane with them
 static bool flat_with const part &P, const list int &Fan, int C {
 	point3 A = P.Points[Fan[0]]
-	point3 B = P.Points[Fan[1]]
-	point3 D = P.Points[Fan[2]]
 	point3 E = P.Points[C]
-	double Ux = B.X - A.X
-	double Uy = B.Y - A.Y
-	double Uz = B.Z - A.Z
-	double Vx = D.X - A.X
-	double Vy = D.Y - A.Y
-	double Vz = D.Z - A.Z
-	double Nx = Uy * Vz - Uz * Vy
-	double Ny = Uz * Vx - Ux * Vz
-	double Nz = Ux * Vy - Uy * Vx
-	double Long = sqrt Nx * Nx + Ny * Ny + Nz * Nz
-	if Long < 0.000000001 {
-		return false
+	for J in 1 to Fan.length - 2 {
+		point3 B = P.Points[Fan[J]]
+		for K in J + 1 to Fan.length - 1 {
+			point3 D = P.Points[Fan[K]]
+			double Ux = B.X - A.X
+			double Uy = B.Y - A.Y
+			double Uz = B.Z - A.Z
+			double Vx = D.X - A.X
+			double Vy = D.Y - A.Y
+			double Vz = D.Z - A.Z
+			double Nx = Uy * Vz - Uz * Vy
+			double Ny = Uz * Vx - Ux * Vz
+			double Nz = Ux * Vy - Uy * Vx
+			double Long = sqrt Nx * Nx + Ny * Ny + Nz * Nz
+			if Long > 0.000000001 {
+				double Off = ((E.X - A.X) * Nx + (E.Y - A.Y) * Ny + (E.Z - A.Z) * Nz) / Long
+				return Off < 0.0001 && Off > -0.0001
+			}
+		}
 	}
-	double Off = ((E.X - A.X) * Nx + (E.Y - A.Y) * Ny + (E.Z - A.Z) * Nz) / Long
-	return Off < 0.0001 && Off > -0.0001
+	return true
 }
 
 scene load_glb const str &Path {

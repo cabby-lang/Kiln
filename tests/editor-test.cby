@@ -22,6 +22,7 @@ use local ../editor
 int main {
 	kiln_editor K
 	K.Path = "tests/grow.glb"
+	K.Named = true
 	K.run
 	scene S = load_glb "tests/grow.glb"
 	for P in S.Parts {

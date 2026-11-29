@@ -1,0 +1,95 @@
+// tools.hby — what's on Kiln's toolbars: each tool's name (what the editor
+// does: kiln_editor.act), its label, its key, and its hint (shown when the
+// mouse rests on it). The keys do the same as the buttons.
+
+object tool {
+	str Name                        // what it does: "move", "extrude" ...
+	str Label                       // on its button
+	str Key                         // its key, on its button too
+	str Hint                        // what it does, a few short lines
+}
+
+tool tool_of const str &Name, const str &Label, const str &Key, const str &Hint {
+	return tool{Name.copy, Label.copy, Key.copy, Hint.copy}
+}
+
+// across the top: the modes, then saving and the rest
+list tool mode_tools {
+	list tool T
+	T.add tool_of("object", "Object", "", "Object mode: choose a part, and\nmove, turn or scale it whole.")
+	T.add tool_of("edit", "Edit", "Tab", "Edit mode: the part chosen's corners,\nedges and faces. Tab goes back.")
+	T.add tool_of("bones", "Bones", "B", "Bones mode: the armature, at rest:\nbones added, extruded and moved.")
+	T.add tool_of("pose", "Pose", "P", "Pose mode: the bones turned, and\nthe animation keyed and played.")
+	return T
+}
+
+list tool file_tools {
+	list tool T
+	T.add tool_of("undo", "Undo", "Ctrl-Z", "Undoes the last change.")
+	T.add tool_of("save", "Save", "Ctrl-S", "Saves the model, as a .glb file.")
+	T.add tool_of("script", "Script", "F5", "Runs the model's own script on it\n(house.cby for house.glb), and reads\nit again, with what the script did.")
+	return T
+}
+
+// down the left, for each mode
+list tool object_tools {
+	list tool T
+	T.add tool_of("add", "Add", "Shift-A", "Adds a shape where the view looks:\na cube, plane, grid, cylinder, cone\nor sphere (or 1 to 6).")
+	T.add tool_of("move", "Move", "G", "Moves the part, following the mouse.\nX, Y or Z: only that way. A click\nor Enter: done. Escape: as it was.")
+	T.add tool_of("turn", "Turn", "R", "Turns the part, following the mouse,\nround the axis most nearly towards\nyou (or X, Y, Z).")
+	T.add tool_of("scale", "Scale", "S", "Scales the part, following the mouse\n(X, Y or Z: only that way).")
+	T.add tool_of("copy", "Copy", "Shift-D", "A copy of the part, a metre along.")
+	T.add tool_of("delete", "Delete", "X", "Deletes the part.")
+	T.add tool_of("color", "Color", "C", "The part's next color.")
+	T.add tool_of("skin", "Skin", "Ctrl-P", "Skins the part to the bones: each\ncorner moved by the two nearest, the\nnearer more (automatic weights).")
+	T.add tool_of("home", "View middle", "Home", "Looks at the middle again.")
+	return T
+}
+
+list tool edit_tools {
+	list tool T
+	T.add tool_of("points", "Corners", "1", "Clicks choose corners.\nShift-click: more (or one less).")
+	T.add tool_of("edges", "Edges", "2", "Clicks choose edges.\nShift-click: more (or one less).")
+	T.add tool_of("faces", "Faces", "3", "Clicks choose faces.\nShift-click: more (or one less).")
+	T.add tool_of("all", "All or none", "A", "Chooses every corner, or none.")
+	T.add tool_of("move", "Move", "G", "Moves what's chosen, following the\nmouse. X, Y or Z: only that way.\nA click or Enter: done.")
+	T.add tool_of("turn", "Turn", "R", "Turns what's chosen, following the\nmouse, round its middle.")
+	T.add tool_of("scale", "Scale", "S", "Scales what's chosen, following the\nmouse, from its middle.")
+	T.add tool_of("extrude", "Extrude", "E", "Pulls the faces chosen out, the way\nthey face, with sides joining them.")
+	T.add tool_of("face", "Face", "F", "A face of the corners chosen, in the\norder they were chosen.")
+	T.add tool_of("merge", "Merge", "M", "Merges the corners chosen into one,\nat their middle.")
+	T.add tool_of("delete", "Delete", "X", "Deletes what's chosen: corners (and\ntheir faces), or faces.")
+	T.add tool_of("add", "Add", "Shift-A", "Adds a shape to this part, where\nthe view looks.")
+	return T
+}
+
+list tool bone_tools {
+	list tool T
+	T.add tool_of("bone_add", "Add bone", "Shift-A", "A new bone where the view looks,\na metre up.")
+	T.add tool_of("bone_extrude", "Extrude", "E", "A new bone from the chosen one's\ntail, following the mouse.")
+	T.add tool_of("bone_tail", "Move tail", "G", "Moves the chosen bone's tail,\nfollowing the mouse.")
+	T.add tool_of("bone_delete", "Delete", "X", "Deletes the chosen bone: those\nafter it hang from what it hung from.")
+	return T
+}
+
+list tool pose_tools {
+	list tool T
+	T.add tool_of("pose_turn", "Turn", "R", "Turns the chosen bone round its\nhead, following the mouse (round the\naxis towards you, or X, Y, Z).")
+	T.add tool_of("pose_rest", "Rest", "Alt-R", "Puts the chosen bone back at rest.")
+	T.add tool_of("key", "Key", "I", "Keys every bone's turn at this time,\nin the scene's animation.")
+	T.add tool_of("play", "Play", "Space", "Plays the animation, round and\nround, or stops it.")
+	T.add tool_of("frame_back", "Frame back", ",", "A frame back.")
+	T.add tool_of("frame_on", "Frame on", ".", "A frame on.")
+	T.add tool_of("start", "To the start", "Shift-,", "Back to the first frame.")
+	return T
+}
+
+// Add's shapes, beside it
+list tool shape_tools {
+	list tool T
+	list str Names = {"Cube", "Plane", "Grid", "Cylinder", "Cone", "Sphere"}
+	for I in Names.length {
+		T.add tool_of("shape" + I.text, Names[I], (I + 1).text, "Adds a " + Names[I].lower + ".")
+	}
+	return T
+}

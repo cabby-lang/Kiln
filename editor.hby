@@ -7,6 +7,7 @@ use math
 use files
 use shell
 use local model
+use local tools
 
 const double PICK = 14             // pixels: how near the mouse a corner, edge or face is, to choose it
 const double DOT = 0.045            // a corner's dot, in edit mode, metres across
@@ -15,6 +16,20 @@ const str CHOSEN = "#ff8c1a"        // what's chosen, orange as Blender's
 const str LINES = "#1d1d1d"
 const double FPS = 24                // the animation's frames a second
 const str PALETTE = "#c8c8c8 #e06030 #f2c14e #6fbf4a #3a7bd5 #8e5bd5 #7a4a24 #f4f1e6 #303030"
+
+// the toolbars: across the top (the modes, and saving), down the left (the
+// tools for the mode), and the line along the bottom (what's what)
+const double BAR = 38                // the top's height, in pixels
+const double FOOT = 28               // the bottom's
+const double COLUMN = 176            // the left's buttons' width
+const double BUTTON = 28             // a button's height
+const double GAP = 4                 // between buttons
+const int BUTTONS = 32               // buttons made, for whatever's shown
+const int HINT_AFTER = 24            // frames the mouse rests on a button before its hint
+const str BAR_COLOR = "#1e1e21f0"
+const str BUTTON_COLOR = "#2e2e33f0"
+const str HOVER_COLOR = "#4a4a54f8"
+const str ON_COLOR = "#4772b3"       // the mode, or the tool, that's on: blue, as Blender's
 
 object kiln_editor : world.window {
 	scene S
@@ -42,9 +57,28 @@ object kiln_editor : world.window {
 	part Was                        // the part as it was before (Escape puts it back)
 	point3 Normal                   // the way an extrusion goes
 	bool Adding                     // Shift-A: a number picks a shape
-	world.text Top                  // what's what, at the top
-	world.text Help                 // the keys, at the bottom
-	world.text Said                 // what was just done
+	world.text Top                  // what's what, along the bottom
+	world.text Help                 // what keys do now (adding, moving ...), above it
+	world.panel HelpBox
+	world.text Said                 // what was just done, above the bottom's right
+	world.panel SaidBox
+	world.panel Header              // the toolbars' backs
+	world.panel Footer
+	list world.panel Boxes          // the buttons: BUTTONS of them, made once, each a box,
+	list world.text Labels          // its label, and its key
+	list world.text KeyTexts
+	list tool Bar                   // what the first Bar.length of them are now
+	list double BoxX                // and where
+	list double BoxY
+	list double BoxW
+	int Hover                       // the button the mouse is on (-1: none)
+	int Rested                      // frames it's been there
+	world.panel HintBox             // the hint, beside it
+	world.text HintTitle
+	world.text HintText
+	int LaidWidth                   // the window's size when the buttons were laid out
+	int LaidHeight
+	bool Dragged                    // a drag (of the view) began off the toolbars
 	list world.shape Rig            // the bones, drawn
 	int Bone                        // the bone chosen (-1: none)
 	double Time                     // the animation's time, in seconds (pose mode)
@@ -67,11 +101,7 @@ object kiln_editor : world.window {
 		Pitch = 28
 		Away = 7
 		add_floor
-		Top = add_text "", 10, 8
-		Said = add_text "", 10, 30
-		Said.set_color "#f2c14e"
-		Help = add_text "", 10, height - 26
-		Help.set_size 16
+		make_toolbars
 		show_all
 		on_frame step
 	}
@@ -264,21 +294,428 @@ object kiln_editor : world.window {
 			}
 		}
 		if Mode == "edit" {
-			Line += "  |  choosing " + Select + "s  |  " + count(Points.length, "corner") + ", " + count(Faces.length, "face") + " chosen"
+			str Choosing = Select + "s"
+			if Select == "point" {
+				Choosing = "corners"
+			}
+			Line += "  |  choosing " + Choosing + "  |  " + count(Points.length, "corner") + ", " + count(Faces.length, "face") + " chosen"
 		}
 		Top.set_text Line
 		if Adding {
-			Help.set_text "Add: 1 cube  2 plane  3 grid  4 cylinder  5 cone  6 sphere  (Escape: none)"
+			Help.set_text "Add: click a shape, or 1 to 6  (Escape: none)"
 		} else if Doing != "" {
 			Help.set_text Doing + ": move the mouse  X Y Z: only that way  click or Enter: done  Escape: as it was"
-		} else if Mode == "object" {
-			Help.set_text "Tab: edit  B: bones  P: pose  G R S  Shift-A: add  Shift-D: copy  X: delete  C  Ctrl-P: skin  F5"
-		} else if Mode == "bones" {
-			Help.set_text "click: a bone  Shift-A: a new one  E: extrude  G: its tail  X: delete  Tab or Escape: objects"
-		} else if Mode == "pose" {
-			Help.set_text "click: a bone  R: turn  Alt-R: rest  I: key all  , .: frame  Shift-,: start  Space: play  Tab: back"
 		} else {
-			Help.set_text "click (Shift: more)  1 2 3  A: all  G R S  E: extrude  F: face  M: merge  X: delete  Tab: objects"
+			Help.set_text ""
+		}
+		lay_out
+	}
+
+	// ---- the toolbars
+
+	// made once, in the order they're drawn: the backs, the buttons, the
+	// words, and the hint in front of everything
+	void make_toolbars {
+		Header = add_panel 0, 0, width, BAR, BAR_COLOR
+		Footer = add_panel 0, height - FOOT, width, FOOT, BAR_COLOR
+		for I in BUTTONS {
+			world.panel Box = add_panel 0, 0, 10, BUTTON, BUTTON_COLOR
+			Box.set_round 5
+			Box.set_visible false
+			Boxes.add Box
+			world.text Label = add_text "", 0, 0
+			Label.set_size 15
+			Labels.add Label
+			world.text Key = add_text "", 0, 0
+			Key.set_size 13
+			Key.set_color "#9a9aa6"
+			KeyTexts.add Key
+		}
+		Top = add_text "", 10, 0
+		Top.set_size 14
+		Top.set_color "#d0d0d8"
+		SaidBox = add_panel 0, 0, 10, 26, BAR_COLOR
+		SaidBox.set_round 5
+		Said = add_text "", 10, 0
+		Said.set_size 14
+		Said.set_color "#f2c14e"
+		HelpBox = add_panel 0, 0, 10, 26, BAR_COLOR
+		HelpBox.set_round 5
+		Help = add_text "", 0, 0
+		Help.set_size 14
+		HintBox = add_panel 0, 0, 10, 10, "#141416f4"
+		HintBox.set_round 6
+		HintTitle = add_text "", 0, 0
+		HintTitle.set_size 15
+		HintText = add_text "", 0, 0
+		HintText.set_size 13
+		HintText.set_color "#c4c4cc"
+		Hover = -1
+		hide_hint
+	}
+
+	// the buttons there are now, where they go: the modes at the top left,
+	// saving and the rest at the top right, the mode's tools down the left
+	// (and Add's shapes beside it, adding); and the words along the bottom
+	void lay_out {
+		LaidWidth = width
+		LaidHeight = height
+		Header.set_size width, BAR
+		Footer.move_to 0, height - FOOT
+		Footer.set_size width, FOOT
+		Bar.clear
+		BoxX.clear
+		BoxY.clear
+		BoxW.clear
+		double X = 6
+		double Y = (BAR - BUTTON) / 2
+		for T in mode_tools {
+			int I = button_for T
+			put I, X, Y, natural_width(I)
+			X += BoxW[I] + GAP
+		}
+		X = width - 6
+		list tool Files = file_tools
+		for J in Files.length {
+			int I = button_for Files[Files.length - 1 - J]
+			double W = natural_width I
+			X -= W
+			put I, X, Y, W
+			X -= GAP
+		}
+		// (down the left, as wide as the widest needs)
+		Y = BAR + 8
+		double AddY = Y
+		int First = (int)Bar.length
+		double Wide = COLUMN
+		for T in mode_column {
+			int I = button_for T
+			if natural_width(I) > Wide {
+				Wide = natural_width I
+			}
+		}
+		for I in First to Bar.length - 1 {
+			if Bar[I].Name == "add" {
+				AddY = Y
+			}
+			put (int)I, 6, Y, Wide
+			Y += BUTTON + GAP
+		}
+		if Adding {
+			Y = AddY
+			for T in shape_tools {
+				int I = button_for T
+				put I, Wide + 14, Y, 130
+				Y += BUTTON + GAP
+			}
+		}
+		int Spare = (int)Bar.length
+		while Spare < BUTTONS {
+			Boxes[Spare].set_visible false
+			Labels[Spare].set_text ""
+			KeyTexts[Spare].set_text ""
+			Spare++
+		}
+		for I in Bar.length {
+			paint (int)I
+		}
+		Top.move_to 10, height - FOOT + (FOOT - Top.height) / 2
+		bool Saying = Said.text != "" && Help.text == ""    // (what keys do now matters more)
+		SaidBox.set_visible Saying
+		Said.set_visible Saying
+		if Saying {
+			double W = Said.width + 20
+			SaidBox.move_to width - 6 - W, height - FOOT - 34
+			SaidBox.set_size W, 26
+			Said.move_to width - 6 - W + 10, height - FOOT - 34 + (26 - Said.height) / 2
+		}
+		bool Helping = Help.text != ""
+		HelpBox.set_visible Helping
+		if Helping {
+			double W = Help.width + 20
+			double Hx = (width - W) / 2
+			double Hy = height - FOOT - 34
+			HelpBox.move_to Hx, Hy
+			HelpBox.set_size W, 26
+			Help.move_to Hx + 10, Hy + (26 - Help.height) / 2
+		}
+		if Hover >= Bar.length {
+			Hover = -1
+			hide_hint
+		}
+	}
+
+	list tool mode_column const {
+		if Mode == "edit" {
+			return edit_tools
+		} else if Mode == "bones" {
+			return bone_tools
+		} else if Mode == "pose" {
+			return pose_tools
+		}
+		return object_tools
+	}
+
+	// the next button, showing this tool
+	int button_for const tool &T {
+		int I = (int)Bar.length
+		Bar.add tool_of(T.Name, T.Label, T.Key, T.Hint)
+		Labels[I].set_text T.Label
+		KeyTexts[I].set_text T.Key
+		BoxX.add 0
+		BoxY.add 0
+		BoxW.add 0
+		return I
+	}
+
+	// as wide as its words need
+	double natural_width int I const {
+		double W = Labels[I].width + 24
+		if KeyTexts[I].text != "" {
+			W += KeyTexts[I].width + 12
+		}
+		return W
+	}
+
+	void put int I, double X, double Y, double W {
+		BoxX[I] = X
+		BoxY[I] = Y
+		BoxW[I] = W
+		Boxes[I].move_to X, Y
+		Boxes[I].set_size W, BUTTON
+		Boxes[I].set_visible true
+		Labels[I].move_to X + 12, Y + (BUTTON - Labels[I].height) / 2
+		KeyTexts[I].move_to X + W - 12 - KeyTexts[I].width, Y + (BUTTON - KeyTexts[I].height) / 2
+	}
+
+	// its color: on (the mode, or the tool, that's on), the mouse on it, or
+	// neither; its words dimmer while something's following the mouse
+	void paint int I {
+		str Color = BUTTON_COLOR.copy
+		if is_on Bar[I].Name {
+			Color = ON_COLOR.copy
+		} else if I == Hover {
+			Color = HOVER_COLOR.copy
+		}
+		Boxes[I].set_color Color
+		if Doing != "" {
+			Labels[I].set_color "#8a8a94"
+		} else {
+			Labels[I].set_color "#ececf0"
+		}
+	}
+
+	bool is_on const str &Name const {
+		if Name == Mode {
+			return true
+		} else if Name == "points" || Name == "edges" || Name == "faces" {
+			return Name == Select + "s"
+		} else if Name == "play" {
+			return Playing
+		} else if Name == "add" {
+			return Adding
+		}
+		return false
+	}
+
+	// the button at the mouse (-1: none)
+	int button_at_mouse const {
+		double X = mouse_x
+		double Y = mouse_y
+		for I in Bar.length {
+			if X >= BoxX[I] && X < BoxX[I] + BoxW[I] && Y >= BoxY[I] && Y < BoxY[I] + BUTTON {
+				return (int)I
+			}
+		}
+		return -1
+	}
+
+	// true when the mouse is on a toolbar (so a click there isn't the model's)
+	bool on_toolbars const {
+		return mouse_y < BAR || mouse_y >= height - FOOT || button_at_mouse >= 0
+	}
+
+	// each frame: the button the mouse is on lit, and its hint shown once
+	// the mouse has rested there
+	void hover {
+		if width != LaidWidth || height != LaidHeight {
+			lay_out
+		}
+		int I = button_at_mouse
+		if I != Hover {
+			int Was = Hover
+			Hover = I
+			Rested = 0
+			hide_hint
+			if Was >= 0 {
+				paint Was
+			}
+			if I >= 0 {
+				paint I
+			}
+			return
+		}
+		if I >= 0 {
+			Rested++
+			if Rested == HINT_AFTER {
+				show_hint I
+			}
+		}
+	}
+
+	// its name and key, what it does, in a box beside it (below, at the top)
+	void show_hint int I {
+		str Title = Bar[I].Label.copy
+		if Bar[I].Key != "" {
+			Title += "  (" + Bar[I].Key + ")"
+		}
+		HintTitle.set_text Title
+		HintText.set_text Bar[I].Hint
+		double W = HintTitle.width
+		if HintText.width > W {
+			W = HintText.width
+		}
+		W += 24
+		double H = HintTitle.height + 8 + HintText.height + 20
+		double X = BoxX[I] + BoxW[I] + 8
+		double Y = BoxY[I]
+		if BoxY[I] < BAR {
+			X = BoxX[I]
+			Y = BAR + 6
+		}
+		if X + W > width - 6 {
+			X = width - 6 - W
+		}
+		HintBox.move_to X, Y
+		HintBox.set_size W, H
+		HintTitle.move_to X + 12, Y + 10
+		HintText.move_to X + 12, Y + 10 + HintTitle.height + 8
+		HintBox.set_visible true
+		HintTitle.set_visible true
+		HintText.set_visible true
+	}
+
+	void hide_hint {
+		HintBox.set_visible false
+		HintTitle.set_visible false
+		HintText.set_visible false
+	}
+
+	// what a button does (a key does the same)
+	void act const str &Name {
+		hide_hint
+		Rested = HINT_AFTER
+		if Name == "object" {
+			to_objects
+		} else if Name == "edit" {
+			to_objects
+			if Current < 0 {
+				say_done "choose a part to edit"
+			} else {
+				switch_mode
+			}
+		} else if Name == "bones" || Name == "pose" {
+			to_objects
+			to_mode Name
+		} else if Name == "undo" {
+			undo
+		} else if Name == "save" {
+			save
+		} else if Name == "script" {
+			run_script
+		} else if Name == "add" {
+			Adding = !Adding
+			show_words
+		} else if Name.starts_with "shape" {
+			Adding = false
+			add_shape (int)Name[5 to Name.length - 1].to_int
+		} else if Name == "move" {
+			begin "move"
+		} else if Name == "turn" {
+			begin "turn"
+		} else if Name == "scale" {
+			begin "scale"
+		} else if Name == "copy" {
+			duplicate
+		} else if Name == "delete" {
+			delete_chosen
+		} else if Name == "color" {
+			next_color
+		} else if Name == "skin" {
+			skin_current
+		} else if Name == "home" {
+			LookX = 0
+			LookY = 0
+			LookZ = 0
+		} else if Name == "points" {
+			choose_by "point"
+		} else if Name == "edges" {
+			choose_by "edge"
+		} else if Name == "faces" {
+			choose_by "face"
+		} else if Name == "all" {
+			all_or_none
+		} else if Name == "extrude" {
+			extrude
+		} else if Name == "face" {
+			make_face
+		} else if Name == "merge" {
+			merge
+		} else {
+			act_on_bones Name
+		}
+	}
+
+	// (bones mode's, and pose mode's)
+	void act_on_bones const str &Name {
+		if Name == "bone_add" {
+			add_bone
+		} else if Name == "bone_extrude" {
+			extrude_bone
+		} else if Name == "bone_tail" {
+			if Bone >= 0 {
+				S.keep
+				follow_from "tail"
+			}
+		} else if Name == "bone_delete" {
+			if Bone >= 0 {
+				S.keep
+				delete_bone Bone
+			}
+		} else if Name == "pose_turn" {
+			if Bone >= 0 {
+				S.keep
+				follow_from "pose"
+			}
+		} else if Name == "pose_rest" {
+			if Bone >= 0 {
+				S.keep
+				S.Bones[Bone].Turn = quat{1, 0, 0, 0}
+				show_pose
+			}
+		} else if Name == "key" {
+			key_all
+		} else if Name == "play" {
+			Playing = !Playing
+			show_words
+		} else if Name == "frame_back" {
+			to_time Time - 1.0 / FPS
+		} else if Name == "frame_on" {
+			to_time Time + 1.0 / FPS
+		} else if Name == "start" {
+			to_time 0
+		}
+		if Bone < 0 && Name != "bone_add" && Name != "key" && Name != "play" && !Name.starts_with("frame") && Name != "start" {
+			say_done "choose a bone first (click it)"
+		}
+	}
+
+	// back to object mode, from whichever
+	void to_objects {
+		if Mode == "edit" {
+			switch_mode
+		} else if Mode != "object" {
+			to_mode "object"
 		}
 	}
 
@@ -293,11 +730,13 @@ object kiln_editor : world.window {
 	void say_done const str &What {
 		Said.set_text What
 		println What
+		lay_out
 	}
 
 	// ---- each frame
 
 	void step {
+		hover
 		look_round
 		if Playing {
 			play_on
@@ -323,6 +762,10 @@ object kiln_editor : world.window {
 		int Dx = mouse_x - LastX
 		int Dy = mouse_y - LastY
 		bool Dragging = key_hold("mouse middle") || (key_hold("alt") && key_hold("mouse left"))
+		if key_press("mouse middle") || key_press("mouse left") {
+			Dragged = !on_toolbars          // (a drag begun on a toolbar isn't the view's)
+		}
+		Dragging = Dragging && Dragged
 		if Dragging && key_hold("shift") {
 			double K = Away * 0.0019
 			double A = Yaw * HALF_TURN / 180
@@ -373,11 +816,18 @@ object kiln_editor : world.window {
 		bool Ctrl = key_hold "ctrl"
 		bool Shift = key_hold "shift"
 		if key_press("mouse left") && !key_hold("alt") {
-			click Shift
+			int I = button_at_mouse
+			if I >= 0 {
+				act Bar[I].Name.copy
+			} else if !on_toolbars {
+				click Shift
+			}
 		} else if Ctrl && key_press("s") {
-			save
+			act "save"
 		} else if Ctrl && key_press("z") {
-			undo
+			act "undo"
+		} else if key_press "f5" {
+			act "script"
 		} else if Mode == "bones" {
 			bone_keys
 		} else if Mode == "pose" {
@@ -385,32 +835,27 @@ object kiln_editor : world.window {
 		} else if key_press "tab" {
 			switch_mode
 		} else if Ctrl && key_press("p") {
-			skin_current
+			act "skin"
 		} else if key_press("b") && Mode == "object" {
-			to_mode "bones"
+			act "bones"
 		} else if key_press("p") && Mode == "object" {
-			to_mode "pose"
+			act "pose"
 		} else if Shift && key_press("a") {
-			Adding = true
-			show_words
+			act "add"
 		} else if Shift && key_press("d") {
-			duplicate
+			act "copy"
 		} else if key_press "g" {
-			begin "move"
+			act "move"
 		} else if key_press "r" {
-			begin "turn"
+			act "turn"
 		} else if key_press "s" {
-			begin "scale"
+			act "scale"
 		} else if key_press("x") || key_press("delete") {
-			delete_chosen
+			act "delete"
 		} else if key_press "c" {
-			next_color
-		} else if key_press "f5" {
-			run_script
+			act "color"
 		} else if key_press "home" {
-			LookX = 0
-			LookY = 0
-			LookZ = 0
+			act "home"
 		} else if Mode == "edit" {
 			edit_keys
 		}
@@ -418,19 +863,19 @@ object kiln_editor : world.window {
 
 	void edit_keys {
 		if key_press "1" {
-			choose_by "point"
+			act "points"
 		} else if key_press "2" {
-			choose_by "edge"
+			act "edges"
 		} else if key_press "3" {
-			choose_by "face"
+			act "faces"
 		} else if key_press "a" {
-			all_or_none
+			act "all"
 		} else if key_press "e" {
-			extrude
+			act "extrude"
 		} else if key_press "f" {
-			make_face
+			act "face"
 		} else if key_press "m" {
-			merge
+			act "merge"
 		}
 	}
 
@@ -439,6 +884,10 @@ object kiln_editor : world.window {
 	// the nearest thing to the mouse: a part (object mode); a corner, an
 	// edge or a face (edit mode). Shift adds it (or takes it away).
 	void click bool More {
+		if Mode == "bones" || Mode == "pose" {
+			choose_bone
+			return
+		}
 		if Mode == "object" {
 			int Was = Current
 			Current = part_at_mouse
@@ -609,7 +1058,11 @@ object kiln_editor : world.window {
 
 	// what's chosen begins to follow the mouse
 	void begin const str &What {
-		if Current < 0 || (Mode == "edit" && Points.length == 0) {
+		if Current < 0 {
+			say_done "choose a part first (click it)"
+			return
+		} else if Mode == "edit" && Points.length == 0 {
+			say_done "choose corners, edges or faces first"
 			return
 		}
 		S.keep
@@ -778,32 +1231,41 @@ object kiln_editor : world.window {
 	// in bones mode: choosing one, adding, extruding, moving a tail
 	void bone_keys {
 		if key_press("tab") || key_press("escape") {
-			to_mode "object"
-		} else if key_press "mouse left" {
-			choose_bone
+			act "object"
 		} else if key_hold("shift") && key_press("a") {
-			S.keep
-			point3 Head = {LookX, LookY, LookZ}
-			point3 Tail = {LookX, LookY + 1, LookZ}
-			Bone = S.add_bone free_bone_name, -1, Head, Tail
-			say_done "added bone " + S.Bones[Bone].Name
-			show_bones
-			show_words
+			act "bone_add"
 		} else if key_press("e") && Bone >= 0 {
-			S.keep
-			point3 H = S.Bones[Bone].Head
-			point3 T = S.Bones[Bone].Tail
-			point3 Tail = {2 * T.X - H.X, 2 * T.Y - H.Y, 2 * T.Z - H.Z}
-			Bone = S.add_bone free_bone_name, Bone, T, Tail
-			say_done "extruded bone " + S.Bones[Bone].Name
-			follow_from "tail"
+			act "bone_extrude"
 		} else if key_press("g") && Bone >= 0 {
-			S.keep
-			follow_from "tail"
+			act "bone_tail"
 		} else if (key_press("x") || key_press("delete")) && Bone >= 0 {
-			S.keep
-			delete_bone Bone
+			act "bone_delete"
 		}
+	}
+
+	// a bone where the view looks, a metre up
+	void add_bone {
+		S.keep
+		point3 Head = {LookX, LookY, LookZ}
+		point3 Tail = {LookX, LookY + 1, LookZ}
+		Bone = S.add_bone free_bone_name, -1, Head, Tail
+		say_done "added bone " + S.Bones[Bone].Name
+		show_bones
+		show_words
+	}
+
+	// a bone from the chosen one's tail, as long, its tail following the mouse
+	void extrude_bone {
+		if Bone < 0 {
+			return
+		}
+		S.keep
+		point3 H = S.Bones[Bone].Head
+		point3 T = S.Bones[Bone].Tail
+		point3 Tail = {2 * T.X - H.X, 2 * T.Y - H.Y, 2 * T.Z - H.Z}
+		Bone = S.add_bone free_bone_name, Bone, T, Tail
+		say_done "extruded bone " + S.Bones[Bone].Name
+		follow_from "tail"
 	}
 
 	// "bone", "bone.2" ...
@@ -896,26 +1358,21 @@ object kiln_editor : world.window {
 	// in pose mode: choosing a bone, turning it, keys and frames, playing
 	void pose_keys {
 		if key_press("tab") || key_press("escape") {
-			to_mode "object"
-		} else if key_press "mouse left" {
-			choose_bone
+			act "object"
 		} else if key_press("r") && key_hold("alt") && Bone >= 0 {
-			S.keep
-			S.Bones[Bone].Turn = quat{1, 0, 0, 0}
-			show_pose
+			act "pose_rest"
 		} else if key_press("r") && Bone >= 0 {
-			S.keep
-			follow_from "pose"
+			act "pose_turn"
 		} else if key_press "i" {
-			key_all
+			act "key"
 		} else if key_press "space" {
-			Playing = !Playing
+			act "play"
 		} else if key_press(",") && key_hold("shift") {
-			to_time 0
+			act "start"
 		} else if key_press "," {
-			to_time Time - 1.0 / FPS
+			act "frame_back"
 		} else if key_press "." {
-			to_time Time + 1.0 / FPS
+			act "frame_on"
 		}
 	}
 
@@ -1111,7 +1568,15 @@ object kiln_editor : world.window {
 				return
 			}
 		}
-		if key_press "escape" {
+		if key_press "mouse left" {
+			int B = button_at_mouse
+			if B >= 0 {
+				act Bar[B].Name.copy        // a shape (or Add again: none)
+			} else {
+				Adding = false
+				show_words
+			}
+		} else if key_press "escape" {
 			Adding = false
 			show_words
 		}

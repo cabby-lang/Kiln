@@ -64,6 +64,13 @@ blue z.
 | From the north (-z: the way models face, so their front), or the south | **Keypad 1**, **Ctrl Keypad 1** |
 | From the east (+x), or the west | **Keypad 3**, **Ctrl Keypad 3** |
 
+A view is named for the side it's seen from, not the way it looks: North
+stands in the north, looking south, at the model's north side (its
+front). So in the North view, east is on the left; in the West view
+(looking east), north is on the left; in the East view (looking west),
+north is on the right. From the top, north is up and east is to the
+right, as on a map.
+
 In **object mode**, a click chooses a part (its edges orange). **Tab**
 edits it, and back. In **edit mode**, **1**, **2** and **3** choose
 corners, edges or faces; a click chooses the nearest to the mouse, and

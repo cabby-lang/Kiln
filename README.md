@@ -5,7 +5,7 @@ begin with, and more as it's needed. It reads and writes `.glb` files (the
 3D quest's models are `.glb`), and it's scripted in Cabby, as Blender is
 in Python.
 
-Kiln needs [Cabby](https://github.com/cabby-lang/cabby) 1.60.0 or newer,
+Kiln needs [Cabby](https://github.com/cabby-lang/cabby) 1.65.0 or newer,
 built with its world library (SDL 3). Then, in this folder:
 
 ```text
@@ -33,6 +33,7 @@ What's here:
 | `kiln.cby` | starts the editor, on the model named (or `untitled.glb`) |
 | `editor.hby` | the editor: the window, the view, the toolbars, choosing, the keys; bones, posing and the animation |
 | `tools.hby` | what's on the toolbars: each tool's label, key and hint |
+| `icons/tools/*.svg`, `icons.hby` | the toolbars' icons; `icons/make-icons.sh` makes `icons.hby` from them (PNGs in base64, so `kiln` carries them in itself): run it after changing one |
 | `model.hby`, `model.cby` | the model: parts made of corners and faces, what's done to them, and `.glb` files read and written |
 | `examples/` | scripts: `figure.cby` makes a small figure, rigged, that waves |
 | `Makefile`, `kiln.desktop`, `icons/kiln.svg` | Kiln compiled and installed, with its launcher and icon |
@@ -41,15 +42,22 @@ What's here:
 ## The editor
 
 Across the top are the modes (Object, Edit, Bones, Pose), and Undo, Save
-and Script; down the left, the tools for the mode, each with its key. Rest
-the mouse on a button and a hint says what it does. A click on a button
-does what its key does: the keys are below, and on the buttons.
+and Script; down the left, the tools for the mode; down the right, the
+views. Rest the mouse on a button and a hint says what it is, its key, and
+what it does. A click on a button does what its key does.
 
 The view: the **middle mouse button** (or **Alt** and the left) drags it
 round what it looks at, with **Shift** across; the **wheel** (or `=` and
-`-`) brings it nearer or further; the arrow keys turn it too, and **Home**
-looks at the middle again. The grid is a metre a square, the red line x,
-the blue z.
+`-`) brings it nearer or further; the arrow keys turn it too. The grid is
+a metre a square, the red line x, the blue z.
+
+| View | Key (as Blender's) |
+|---|---|
+| All of the scene, as near as it can be | **Home** |
+| Orthographic (no perspective, as a plan), or perspective again | **Keypad 5** |
+| From the top, or the bottom | **Keypad 7**, **Ctrl Keypad 7** |
+| From the north (-z: the way models face, so their front), or the south | **Keypad 1**, **Ctrl Keypad 1** |
+| From the east (+x), or the west | **Keypad 3**, **Ctrl Keypad 3** |
 
 In **object mode**, a click chooses a part (its edges orange). **Tab**
 edits it, and back. In **edit mode**, **1**, **2** and **3** choose

@@ -42,7 +42,6 @@ list tool object_tools {
 	T.add tool_of("delete", "Delete", "X", "Deletes the part.")
 	T.add tool_of("color", "Color", "C", "The part's next color.")
 	T.add tool_of("skin", "Skin", "Ctrl-P", "Skins the part to the bones: each\ncorner moved by the two nearest, the\nnearer more (automatic weights).")
-	T.add tool_of("home", "View middle", "Home", "Looks at the middle again.")
 	return T
 }
 
@@ -91,5 +90,19 @@ list tool shape_tools {
 	for I in Names.length {
 		T.add tool_of("shape" + I.text, Names[I], (I + 1).text, "Adds a " + Names[I].lower + ".")
 	}
+	return T
+}
+
+// down the right: the views
+list tool view_tools {
+	list tool T
+	T.add tool_of("view_all", "View all", "Home", "Everything in the middle of the view,\nas near as it can be and all be seen.")
+	T.add tool_of("view_flat", "Orthographic", "Keypad 5", "No perspective: what's further away is\nno smaller, as in a plan. Again:\nperspective.")
+	T.add tool_of("view_top", "Top", "Keypad 7", "Looking down from above.")
+	T.add tool_of("view_bottom", "Bottom", "Ctrl Keypad 7", "Looking up from below.")
+	T.add tool_of("view_north", "North", "Keypad 1", "From the north (-z): the way models\nface, so their front.")
+	T.add tool_of("view_south", "South", "Ctrl Keypad 1", "From the south (+z): their back.")
+	T.add tool_of("view_east", "East", "Keypad 3", "From the east (+x).")
+	T.add tool_of("view_west", "West", "Ctrl Keypad 3", "From the west (-x).")
 	return T
 }

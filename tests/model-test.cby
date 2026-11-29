@@ -7,6 +7,8 @@
 //> the top's corner, scaled and turned: 0 0.7071
 //> its top merged into a point: 9 corners, 9 faces, 16 edges
 //> that point deleted: 8 corners, 5 faces, 12 edges
+//> a cube, an edge of its top subdivided: 9 corners, 6 faces, 13 edges
+//> the new corner at 0 1.0 1.0, in 2 faces of 5 corners
 //> a plane: 4 corners, 1 faces, 4 edges
 //> a grid: 25 corners, 16 faces, 40 edges
 //> a cylinder: 16 corners, 10 faces, 24 edges
@@ -61,6 +63,18 @@ int main {
 	list int Gone = {(int)Cube.Points.length - 1}
 	Cube.delete_points Gone
 	show "that point deleted", Cube
+	part Split = cube_part 2
+	list int Ends = {Split.Faces[4][0], Split.Faces[4][1]}
+	list int Middles = Split.subdivide Ends
+	show "a cube, an edge of its top subdivided", Split
+	point3 New = Split.Points[Middles[0]]
+	int Fives = 0
+	for Face in Split.Faces {
+		if Face.length == 5 && Face.contains(Middles[0]) {
+			Fives++
+		}
+	}
+	println "the new corner at", r4(New.X), r4(New.Y), r4(New.Z) + ", in", Fives, "faces of 5 corners"
 	show "a plane", plane_part(1)
 	show "a grid", grid_part(4, 2)
 	show "a cylinder", cylinder_part(8, 0.5, 1)

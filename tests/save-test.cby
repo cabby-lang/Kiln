@@ -1,0 +1,34 @@
+// Kiln's editor, following a script: a cube, all its corners chosen, and
+// every edge subdivided (W); then saved (Ctrl-S) for the first time, with
+// no name given it: the save box asks where (answered, without .glb on
+// the end: it's added); saved again (Ctrl-S), there, without asking; and
+// Save as (Ctrl-Shift-S) cancelled: not saved. Then read back.
+//> added cube
+//> subdivided 12 edges
+//> where should it be saved?
+//> saved tests/saved-model.glb
+//> saved tests/saved-model.glb
+//> where should it be saved?
+//> not saved
+//> cube: 20 corners, 6 faces of 8 corners, 24 edges
+// script: frames 2; hold shift; tap a; release shift; frames 1; tap 1; frames 2; tap tab; frames 1; tap a; frames 1; tap w; frames 2; tap tab; frames 1; hold ctrl; tap s; release ctrl; frames 2; pick tests/saved-model; frames 2; hold ctrl; tap s; release ctrl; frames 2; hold ctrl; hold shift; tap s; release shift; release ctrl; frames 2; cancel; frames 2; close
+
+use files
+use local ../editor
+
+int main {
+	kiln_editor K
+	K.Path = "untitled.glb"
+	K.run
+	scene S = load_glb "tests/saved-model.glb"
+	for P in S.Parts {
+		int Eights = 0
+		for Face in P.Faces {
+			if Face.length == 8 {
+				Eights++
+			}
+		}
+		println P.Name + ":", P.Points.length, "corners,", Eights, "faces of 8 corners,", P.edges.length / 2, "edges"
+	}
+	files.delete "tests/saved-model.glb"
+}

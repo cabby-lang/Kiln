@@ -5,7 +5,7 @@ begin with, and more as it's needed. It reads and writes `.glb` files (the
 3D quest's models are `.glb`), and it's scripted in Cabby, as Blender is
 in Python.
 
-Kiln needs [Cabby](https://github.com/cabby-lang/cabby) 1.65.0 or newer,
+Kiln needs [Cabby](https://github.com/cabby-lang/cabby) 1.66.0 or newer,
 built with its world library (SDL 3). Then, in this folder:
 
 ```text
@@ -23,14 +23,14 @@ Sway's `wmenu`) runs programs by name from your PATH: there, `kiln` is
 found when `~/.local/bin` is in your PATH. `make CABBY=path/to/cabby`
 compiles with a cabby that isn't installed, and `make install
 PREFIX=/usr/local` (with sudo) installs it for everyone. Started with no
-model, Kiln makes `untitled.glb` in the folder it's started in (your home
-folder, from a launcher).
+model, Kiln starts a new one, and the first time it's saved, the desktop's
+save box asks where (so nothing's saved over by mistake).
 
 What's here:
 
 | File | What it is |
 |---|---|
-| `kiln.cby` | starts the editor, on the model named (or `untitled.glb`) |
+| `kiln.cby` | starts the editor, on the model named (or a new one) |
 | `editor.hby` | the editor: the window, the view, the toolbars, choosing, the keys; bones, posing and the animation |
 | `tools.hby` | what's on the toolbars: each tool's label, key and hint |
 | `icons/tools/*.svg`, `icons.hby` | the toolbars' icons; `icons/make-icons.sh` makes `icons.hby` from them (PNGs in base64, so `kiln` carries them in itself): run it after changing one |
@@ -70,12 +70,13 @@ corners, edges or faces; a click chooses the nearest to the mouse, and
 | **E** | Extrudes the faces chosen, then pulls them out, along the way they face. |
 | **F** | A face of the corners chosen, in the order they were chosen. |
 | **M** | Merges the corners chosen into one, at their middle. |
+| **W** | Subdivides: a corner in the middle of each edge between corners chosen, in every face along it. The new corners are chosen, to move. |
 | **X**, **Delete** | Deletes what's chosen: a part, corners (and their faces), or faces. |
 | **Shift-A**, then **1** to **6** | Adds a cube, plane, grid, cylinder, cone or sphere where the view looks: a new part, or (editing) more of this one. |
 | **Shift-D** | A copy of the part, a metre along. |
 | **C** | The part's next color. |
 | **F5** | Runs the model's script on it (below). |
-| **Ctrl-S**, **Ctrl-Z** | Saves the `.glb`; undoes the last change. |
+| **Ctrl-S**, **Ctrl-Shift-S**, **Ctrl-Z** | Saves the `.glb` (the first time, if Kiln wasn't given a name, the desktop's save box asks where); saves it somewhere else (Save as); undoes the last change. |
 
 ### Bones, skinning and posing (rigging)
 
@@ -168,6 +169,7 @@ Each is a part, its middle at 0, 0, 0, grey (`"#c8c8c8"`):
 | `list int extrude const list int &Chosen` | The faces chosen pulled away from the rest: their corners copied, the faces moved onto the copies, and sides joining them. The new corners, to move. |
 | `void delete_points const list int &Chosen`, `void delete_faces const list int &Chosen` | Corners gone (and the faces that used them); or faces gone (and the corners only they used). |
 | `void merge_points const list int &Chosen` | The corners made one, at their middle. |
+| `list int subdivide const list int &Chosen` | Each edge between chosen corners split at its middle: a new corner, in every face along it. The new corners. |
 | `point3 normal_of int F`, `point3 normal_of_faces const list int &Chosen`, `point3 middle_of const list int &Corners` | The way a face faces (or some faces, together); the middle of some corners. |
 | `list int edges` | Each edge once, two corners each. |
 | `void triangles_into list double &Points, list int &Triangles` | Its faces as triangles, for the world library's `add_mesh`. |

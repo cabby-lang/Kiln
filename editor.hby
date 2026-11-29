@@ -5,6 +5,7 @@
 use world
 use math
 use files
+use directories
 use shell
 use local model
 use local tools
@@ -36,6 +37,9 @@ const str ON_COLOR = "#4772b3"       // the mode, or the tool, that's on: blue, 
 object kiln_editor : world.window {
 	scene S
 	str Path                        // the .glb it's saved to
+	bool Named                      // Path is one someone gave (on the command line, or saving):
+	                                // until it is, saving asks where, not over untitled.glb
+	str AfterSaving                 // what to do once it's saved where it's asked ("script": F5)
 	int Current                     // the part being looked after (-1: none)
 	str Mode                        // "object" or "edit"
 	str Select                      // in edit mode, choosing "point", "edge" or "face"
@@ -90,7 +94,7 @@ object kiln_editor : world.window {
 	quat WasWhole
 
 	void build {
-		set_title "Kiln"
+		show_title
 		set_background "#3b3b3e"
 		set_ambient "#8a8a96"
 		set_sun -0.4, -1, -0.6
@@ -288,7 +292,11 @@ object kiln_editor : world.window {
 				Name = "bone " + S.Bones[Bone].Name
 			}
 		}
-		str Line = "Kiln  " + Path + "  |  " + Mode + " mode  |  " + Name
+		str Called = Path.copy
+		if !Named {
+			Called = "(not saved yet)"
+		}
+		str Line = "Kiln  " + Called + "  |  " + Mode + " mode  |  " + Name
 		if Mode == "pose" {
 			Line += "  |  frame " + ((int)round(Time * FPS)).text + " (" + (round(Time * 100) / 100).text + " s)"
 			if S.Actions.length > 0 {
@@ -653,6 +661,10 @@ object kiln_editor : world.window {
 			undo
 		} else if Name == "save" {
 			save
+		} else if Name == "save_as" {
+			ask_where
+		} else if Name == "subdivide" {
+			subdivide
 		} else if Name == "script" {
 			run_script
 		} else if Name == "add" {
@@ -768,6 +780,12 @@ object kiln_editor : world.window {
 
 	void step {
 		hover
+		if file_answered {
+			saved_as chosen_file
+		}
+		if asking_file {
+			return                      // (waiting for where to save)
+		}
 		look_round
 		if Playing {
 			play_on
@@ -970,6 +988,8 @@ object kiln_editor : world.window {
 			} else if !on_toolbars {
 				click Shift
 			}
+		} else if Ctrl && Shift && key_press("s") {
+			act "save_as"
 		} else if Ctrl && key_press("s") {
 			act "save"
 		} else if Ctrl && key_press("z") {
@@ -1024,6 +1044,8 @@ object kiln_editor : world.window {
 			act "face"
 		} else if key_press "m" {
 			act "merge"
+		} else if key_press "w" {
+			act "subdivide"
 		}
 	}
 
@@ -1819,9 +1841,80 @@ object kiln_editor : world.window {
 		}
 	}
 
+	// saved, where it's been saved before, or the name it was given; or,
+	// the first time, where it's asked
 	void save {
+		if !Named {
+			ask_where
+			return
+		}
 		S.save_glb Path
 		say_done "saved " + Path
+	}
+
+	// the desktop's save box, to choose where (its name, to begin with, in
+	// the folder Kiln was started in); saved there once it's answered
+	void ask_where {
+		str Suggested = Path.copy
+		if !Suggested.starts_with "/" {
+			Suggested = directories.current + "/" + Suggested
+		}
+		ask_save_file Suggested, "3D models (.glb)", "glb"
+		say_done "where should it be saved?"
+	}
+
+	// the save box answered: Chosen is where ("": cancelled, not saved)
+	void saved_as const str &Chosen {
+		if Chosen == "" {
+			AfterSaving = ""
+			say_done "not saved"
+			return
+		}
+		Path = Chosen.copy
+		if !Path.ends_with ".glb" {
+			Path += ".glb"
+		}
+		Named = true
+		show_title
+		save
+		if AfterSaving == "script" {
+			AfterSaving = ""
+			run_script
+		}
+		AfterSaving = ""
+	}
+
+	// "Kiln", and the model's name once it has one
+	void show_title {
+		if Named {
+			long Slash = Path.length - 1
+			while Slash >= 0 && Path[Slash] != '/' {
+				Slash--
+			}
+			set_title Path[Slash + 1 to Path.length - 1] + " — Kiln"
+		} else {
+			set_title "Kiln"
+		}
+	}
+
+	// the edges between the corners chosen, split at their middles: a new
+	// corner on each, in the faces along it, chosen, to move
+	void subdivide {
+		if Points.length < 2 {
+			say_done "choose the corners at both ends of an edge, or more, to subdivide"
+			return
+		}
+		S.keep
+		list int Made = S.Parts[Current].subdivide Points
+		if Made.length == 0 {
+			S.undo
+			say_done "no edge has both its ends chosen"
+			return
+		}
+		Points = Made.copy
+		Faces.clear
+		show_all
+		say_done "subdivided " + count(Made.length, "edge")
 	}
 
 	// ---- a script
@@ -1831,6 +1924,11 @@ object kiln_editor : world.window {
 	// again, the script's changes and all. CABBY says where cabby is, if
 	// it isn't found by its name.
 	void run_script {
+		if !Named {
+			AfterSaving = "script"      // (it's run on the model saved: so first, where)
+			ask_where
+			return
+		}
 		str Script = Path[0 to Path.length - 5] + ".cby"
 		if !Path.ends_with(".glb") || !files.exists(Script) {
 			say_done "no script: " + Script + " runs on " + Path + " with F5"

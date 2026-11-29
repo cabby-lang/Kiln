@@ -1,0 +1,112 @@
+// photos.hby — reference photos: a picture behind the model, from one of
+// the six views (top, bottom, north, south, east, west), seen only from
+// that view, orthographic, to model from. They aren't in the .glb: they're
+// kept in the model's .kiln file, beside it (house.kiln for house.glb),
+// with the pictures' paths, where each is and how big.
+
+use json
+
+// how far behind the scene, from its view, a photo is: behind the model
+const double PHOTO_BEHIND = 50
+
+object photo {
+	str View                        // "top", "bottom", "north", "south", "east", "west"
+	str Picture                     // its file: a full path
+	double Across                   // its middle: along the view's right, in metres
+	double Up                       // and its up
+	double Width                    // how wide, in metres
+	double Aspect                   // how high, for each metre wide (the picture's shape)
+	double Fade                     // 1: as it is; less: fainter (over the background)
+
+	photo copy const {
+		return photo{View.copy, Picture.copy, Across, Up, Width, Aspect, Fade}
+	}
+
+	// where its middle is in the scene: behind the scene, from its view
+	point3 place const {
+		if View == "top" {
+			return point3{Across, -PHOTO_BEHIND, -Up}     // (from above: right is +x, up is -z)
+		} else if View == "bottom" {
+			return point3{Across, PHOTO_BEHIND, Up}
+		} else if View == "north" {
+			return point3{-Across, Up, PHOTO_BEHIND}      // (from the north, -z: right is -x)
+		} else if View == "south" {
+			return point3{Across, Up, -PHOTO_BEHIND}
+		} else if View == "east" {
+			return point3{-PHOTO_BEHIND, Up, -Across}     // (from the east, +x: right is -z)
+		}
+		return point3{PHOTO_BEHIND, Up, Across}           // (west)
+	}
+
+	// how a plane is turned to face its view, the picture the right way
+	// up and round: its angle, tilt and roll
+	point3 turned const {
+		if View == "bottom" {
+			return point3{0, 180, 0}
+		} else if View == "north" {
+			return point3{180, 90, 0}
+		} else if View == "south" {
+			return point3{0, 90, 0}
+		} else if View == "east" {
+			return point3{90, 90, 0}
+		} else if View == "west" {
+			return point3{0, 90, 90}
+		}
+		return point3{0, 0, 0}                            // (top: flat, as a plane is)
+	}
+
+	// its color: white (the picture as it is), see-through as it's faded
+	str color const {
+		int Alpha = (int)round(Fade * 255)
+		str Hex = "0123456789abcdef"
+		return "#ffffff" + Hex[Alpha / 16].text + Hex[Alpha % 16].text
+	}
+}
+
+// the .kiln file beside a model: house.kiln for house.glb
+str kiln_file_of const str &Model {
+	if Model.ends_with ".glb" {
+		return Model[0 to Model.length - 5] + ".kiln"
+	}
+	return Model + ".kiln"
+}
+
+// the folder a path is in ("" for none)
+str folder_of_path const str &Path {
+	long At = Path.length - 1
+	while At >= 0 && Path[At] != '/' {
+		At--
+	}
+	if At < 0 {
+		return ""
+	}
+	return Path[0 to At]
+}
+
+// the photos, and whether the model's drawn see-through, as a .kiln file:
+// each picture's path from the file's folder, if it's in it, so the
+// folder can be moved, photos and all
+str kiln_text const list photo &Photos, bool SeeThrough, const str &KilnPath {
+	json Out = json.lookup
+	Out["kiln"] = 1
+	Out["see_through"] = SeeThrough
+	json List = json.list
+	str Folder = folder_of_path KilnPath
+	for P in Photos {
+		json One = json.lookup
+		One["view"] = P.View.copy
+		str Picture = P.Picture.copy
+		if Folder != "" && Picture.starts_with(Folder) {
+			Picture = Picture[Folder.length to Picture.length - 1]
+		}
+		One["picture"] = Picture
+		One["across"] = P.Across
+		One["up"] = P.Up
+		One["width"] = P.Width
+		One["aspect"] = P.Aspect
+		One["fade"] = P.Fade
+		List.add One
+	}
+	Out["photos"] = List
+	return Out.pretty
+}

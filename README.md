@@ -5,7 +5,7 @@ begin with, and more as it's needed. It reads and writes `.glb` files (the
 3D quest's models are `.glb`), and it's scripted in Cabby, as Blender is
 in Python.
 
-Kiln needs [Cabby](https://github.com/cabby-lang/cabby) 1.66.0 or newer,
+Kiln needs [Cabby](https://github.com/cabby-lang/cabby) 1.67.0 or newer,
 built with its world library (SDL 3). Then, in this folder:
 
 ```text
@@ -24,7 +24,7 @@ found when `~/.local/bin` is in your PATH. `make CABBY=path/to/cabby`
 compiles with a cabby that isn't installed, and `make install
 PREFIX=/usr/local` (with sudo) installs it for everyone. Started with no
 model, Kiln starts a new one, and the first time it's saved, the desktop's
-save box asks where (so nothing's saved over by mistake).
+file box asks where (so nothing's saved over by mistake).
 
 What's here:
 
@@ -33,6 +33,7 @@ What's here:
 | `kiln.cby` | starts the editor, on the model named (or a new one) |
 | `editor.hby` | the editor: the window, the view, the toolbars, choosing, the keys; bones, posing and the animation |
 | `tools.hby` | what's on the toolbars: each tool's label, key and hint |
+| `photos.hby` | reference photos: where each view's goes, and the `.kiln` file they're kept in |
 | `icons/tools/*.svg`, `icons.hby` | the toolbars' icons; `icons/make-icons.sh` makes `icons.hby` from them (PNGs in base64, so `kiln` carries them in itself): run it after changing one |
 | `model.hby`, `model.cby` | the model: parts made of corners and faces, what's done to them, and `.glb` files read and written |
 | `examples/` | scripts: `figure.cby` makes a small figure, rigged, that waves |
@@ -47,13 +48,17 @@ views. Rest the mouse on a button and a hint says what it is, its key, and
 what it does. A click on a button does what its key does.
 
 The view: the **middle mouse button** (or **Alt** and the left) drags it
-round what it looks at, with **Shift** across; the **wheel** (or `=` and
-`-`) brings it nearer or further; the arrow keys turn it too. The grid is
-a metre a square, the red line x, the blue z.
+round what it looks at, and with **Shift** across (panning); the **wheel**
+(or `=` and `-`) brings it nearer or further; the arrow keys turn it too,
+and with **Shift** pan it. Or drag (the left button) on the **Pan**,
+**Turn** and **Zoom** buttons at the top of the views, as Blender's are:
+handy on a touchpad. The grid is a metre a square, the red line x, the
+blue z.
 
 | View | Key (as Blender's) |
 |---|---|
-| All of the scene, as near as it can be | **Home** |
+| Back to the view it began with, all of the scene in it | **Home** |
+| What's chosen (the part, the corners, the bone) in the middle, near | **Keypad .** |
 | Orthographic (no perspective, as a plan), or perspective again | **Keypad 5** |
 | From the top, or the bottom | **Keypad 7**, **Ctrl Keypad 7** |
 | From the north (-z: the way models face, so their front), or the south | **Keypad 1**, **Ctrl Keypad 1** |
@@ -66,7 +71,7 @@ corners, edges or faces; a click chooses the nearest to the mouse, and
 
 | Key | Does |
 |---|---|
-| **G**, **R**, **S** | Moves, turns or scales what's chosen, following the mouse; then **X**, **Y** or **Z** keeps it to that axis. A click or **Enter** is done; **Escape** (or the right button) puts it back. Turning goes round the axis most nearly towards you, unless one's said. |
+| **G**, **R**, **S** | Moves, turns or scales what's chosen, following the mouse; then **X**, **Y** or **Z** keeps it to that axis. A click or **Enter** is done; **Escape** (or the right button) puts it back. Turning goes round the axis most nearly towards you, unless one's said. Hold **Ctrl** to snap (below). |
 | **E** | Extrudes the faces chosen, then pulls them out, along the way they face. |
 | **F** | A face of the corners chosen, in the order they were chosen. |
 | **M** | Merges the corners chosen into one, at their middle. |
@@ -76,7 +81,54 @@ corners, edges or faces; a click chooses the nearest to the mouse, and
 | **Shift-D** | A copy of the part, a metre along. |
 | **C** | The part's next color. |
 | **F5** | Runs the model's script on it (below). |
-| **Ctrl-S**, **Ctrl-Shift-S**, **Ctrl-Z** | Saves the `.glb` (the first time, if Kiln wasn't given a name, the desktop's save box asks where); saves it somewhere else (Save as); undoes the last change. |
+| **Ctrl-S**, **Ctrl-Shift-S**, **Ctrl-Z** | Saves the `.glb` (the first time, if Kiln wasn't given a name, its file box asks where); saves it somewhere else (Save as); undoes the last change. |
+
+### Snapping, and sizes
+
+Hold **Ctrl** while something follows the mouse, and it snaps. A move (or
+an extrusion, or a bone's tail) puts the corner of what's moving that was
+nearest the mouse onto a place: another part's corners, its edges' and
+faces' middles, the bones' ends, or where the grid's lines cross. The
+places near the mouse are shown as dots, the one it will snap to orange;
+with none near, it moves in tenths of a metre. Turning snaps to 5
+degrees, scaling to tenths.
+
+The words along the bottom say how big things are, in metres: the part
+chosen (its box: across, up, deep), the corners chosen, a bone's length;
+and while something follows the mouse, how far it's gone. The grid is a
+metre a square.
+
+### The file box
+
+Saving for the first time, Save as, and choosing a photo open Kiln's own
+file box, in its window (not a window of its own, which a tiling window
+manager, as Sway is, would tile). It shows the folder (**Up** goes to the
+one above), its folders and the files of the kind wanted; a click on a
+folder goes into it, on a file chooses it. Type a name (one with a `/`
+goes from the folder shown); **Enter** saves, or opens; **Escape**
+cancels. Saving over a model that's there asks first.
+
+### Reference photos
+
+**Photos mode** (its button at the top) shows a photo behind the model,
+from each of the six views, seen only from that view, orthographic: to
+model from. Going into it turns orthographic on (and the view to the
+north, if it wasn't from one of the six).
+
+| Key | Does |
+|---|---|
+| **Shift-A** | A picture, as the photo from this view (instead of the one there was), from the file box. |
+| **G**, **S** | Moves it, or scales it (the mouse to the right, bigger), following the mouse; **Ctrl**: to tenths of a metre. |
+| **C** | Fades it: 75%, 50%, 25%, then as it was. |
+| **X** | Takes it away. |
+| **Alt-Z** (any mode) | The parts see-through, to see the photo behind them; again, solid. |
+
+The photos aren't in the `.glb`, which stays a model any program can read.
+They're kept in the model's `.kiln` file, beside it (`house.kiln` for
+`house.glb`): each picture's path (from there, if it's in the same folder,
+so the folder can be moved, photos and all), where it is and how big; and
+whether the parts are see-through. It's written when the model's saved,
+and read when it's opened.
 
 ### Bones, skinning and posing (rigging)
 

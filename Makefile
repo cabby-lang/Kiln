@@ -14,8 +14,8 @@ CABBY ?= cabby
 PREFIX ?= $(HOME)/.local
 BINDIR ?= $(PREFIX)/bin
 DATADIR ?= $(PREFIX)/share
-NEEDS = 1.66.0
-SOURCES = kiln.cby editor.hby tools.hby icons.hby model.hby model.cby
+NEEDS = 1.67.0
+SOURCES = kiln.cby editor.hby tools.hby icons.hby photos.hby model.hby model.cby
 
 # the launchers' and icons' caches brought up to date (when the computer
 # has the programs for them)

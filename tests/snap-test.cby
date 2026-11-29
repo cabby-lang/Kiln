@@ -1,13 +1,17 @@
 // Kiln's editor, snapping, following a script: two cubes, one on the
 // other; the second moved (G) with Ctrl held, near a corner of the first,
 // where it snaps exactly; then the view turned (the left arrow), and Home:
-// back to the angle it began at, everything in it.
+// back to the angle it began at, everything in it; View chosen (Keypad
+// .), the cube moved in the middle of the view; then panned with Shift
+// and an arrow, and by dragging on Pan.
 //> added cube
 //> added cube.2
 //> moved 1.41 m (1.00, 1.00, 0.00 m)
+//> looking at what's chosen, from 2.05 m away
 //> cube.2 at 1.0 1.0 0.0
 //> the view from 35.0 28.0
-// script: frames 2; hold shift; tap a; release shift; frames 1; tap 1; frames 2; hold shift; tap a; release shift; frames 1; tap 1; frames 2; point 400 300; frames 1; tap g; frames 1; point 470 250; frames 1; hold ctrl; frames 2; point 452 268; frames 2; tap enter; release ctrl; frames 2; hold left; frames 20; release left; frames 1; tap home; frames 2; close
+//> looking at, panned: 0.85 1.34 0.33
+// script: frames 2; hold shift; tap a; release shift; frames 1; tap 1; frames 2; hold shift; tap a; release shift; frames 1; tap 1; frames 2; point 400 300; frames 1; tap g; frames 1; point 470 250; frames 1; hold ctrl; frames 2; point 452 268; frames 2; tap enter; release ctrl; frames 2; hold left; frames 20; release left; frames 1; tap home; frames 2; tap keypad .; frames 2; hold shift; hold right; frames 10; release right; release shift; frames 1; point 777 67; frames 1; hold mouse left; frames 1; point 777 167; frames 2; release mouse left; frames 1; close
 
 use local ../editor
 
@@ -18,4 +22,5 @@ int main {
 	part P = K.S.Parts[1].copy
 	println P.Name, "at", P.AtX, P.AtY, P.AtZ
 	println "the view from", K.Yaw, K.Pitch
+	println "looking at, panned:", round(K.LookX * 100) / 100, round(K.LookY * 100) / 100, round(K.LookZ * 100) / 100
 }

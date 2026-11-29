@@ -130,6 +130,7 @@ object kiln_editor : world.window {
 	int LaidWidth                   // the window's size when the buttons were laid out
 	int LaidHeight
 	bool Dragged                    // a drag (of the view) began off the toolbars
+	str Grip                        // "pan", "turn" or "zoom": a drag begun on that view button
 	list world.shape Rig            // the bones, drawn
 	int Bone                        // the bone chosen (-1: none)
 	double Time                     // the animation's time, in seconds (pose mode)
@@ -897,28 +898,52 @@ object kiln_editor : world.window {
 		bool Dragging = key_hold("mouse middle") || (key_hold("alt") && key_hold("mouse left"))
 		if key_press("mouse middle") || key_press("mouse left") {
 			Dragged = !on_toolbars          // (a drag begun on a toolbar isn't the view's)
+			Grip = ""
+			int On = button_at_mouse
+			if key_press("mouse left") && On >= 0 && Bar[On].Name.starts_with("view_") {
+				str Way = Bar[On].Name[5 to Bar[On].Name.length - 1]
+				if Way == "pan" || Way == "turn" || Way == "zoom" {
+					Grip = Way.copy         // (dragged from the pan, turn or zoom button)
+				}
+			}
+		}
+		if !key_hold "mouse left" {
+			Grip = ""
 		}
 		Dragging = Dragging && Dragged
-		if Dragging && key_hold("shift") {
-			double K = Away * 0.0019
-			double A = Yaw * HALF_TURN / 180
-			double Up = Pitch * HALF_TURN / 180
-			LookX -= (cos(A) * Dx - sin(A) * sin(Up) * Dy) * K
-			LookY += cos(Up) * Dy * K
-			LookZ -= (-sin(A) * Dx - cos(A) * sin(Up) * Dy) * K
-		} else if Dragging {
+		bool Shift = key_hold "shift"
+		if (Dragging && Shift) || Grip == "pan" {
+			pan_by Dx, Dy
+		} else if Dragging || Grip == "turn" {
 			Yaw -= Dx * 0.4
 			Pitch += Dy * 0.4
+		} else if Grip == "zoom" {
+			Away *= pow 1.01, Dy        // (down: further away; up: nearer)
 		}
-		if key_hold "left" {
-			Yaw -= 1.5                  // (the view goes round to the left, as up goes up)
-		} else if key_hold "right" {
-			Yaw += 1.5
-		}
-		if key_hold("up") && !key_hold("shift") {
-			Pitch += 1
-		} else if key_hold("down") && !key_hold("shift") {
-			Pitch -= 1
+		// the arrows turn the view; with Shift, they pan it
+		if Shift {
+			double Step = 8
+			if key_hold "left" {
+				pan_by -Step, 0
+			} else if key_hold "right" {
+				pan_by Step, 0
+			}
+			if key_hold "up" {
+				pan_by 0, -Step
+			} else if key_hold "down" {
+				pan_by 0, Step
+			}
+		} else {
+			if key_hold "left" {
+				Yaw -= 1.5              // (the view goes round to the left, as up goes up)
+			} else if key_hold "right" {
+				Yaw += 1.5
+			}
+			if key_hold "up" {
+				Pitch += 1
+			} else if key_hold "down" {
+				Pitch -= 1
+			}
 		}
 		if Pitch > 89.9 {
 			Pitch = 89.9
@@ -934,6 +959,20 @@ object kiln_editor : world.window {
 			Away *= 1.25
 		}
 		place_camera
+	}
+
+	// what the view looks at moved across the view, as far as the mouse
+	// has gone (Dx, Dy pixels): the scene follows the mouse
+	void pan_by double Dx, double Dy {
+		double K = Away * 0.0019
+		if Flat {
+			K = 2 * Away * tan(30 * HALF_TURN / 180) / height   // (orthographic: exactly with the mouse)
+		}
+		double A = Yaw * HALF_TURN / 180
+		double Up = Pitch * HALF_TURN / 180
+		LookX -= (cos(A) * Dx - sin(A) * sin(Up) * Dy) * K
+		LookY += cos(Up) * Dy * K
+		LookZ -= (-sin(A) * Dx - cos(A) * sin(Up) * Dy) * K
 	}
 
 	void place_camera {
@@ -1631,6 +1670,8 @@ object kiln_editor : world.window {
 			Flat = !Flat
 		} else if Way == "all" {
 			view_all
+		} else if Way == "chosen" {
+			view_chosen
 		}
 		place_camera
 		show_words
@@ -1689,6 +1730,43 @@ object kiln_editor : world.window {
 		return B
 	}
 
+	// what's chosen, in the middle of the view, as near as it can be and
+	// all be seen: the corners chosen (editing), the part, or the bone
+	void view_chosen {
+		list point3 Places
+		if (Mode == "bones" || Mode == "pose") && Bone >= 0 {
+			Places.add S.posed_head(Bone)
+			Places.add S.posed_by(Bone, S.Bones[Bone].Tail)
+		} else if Current >= 0 {
+			list int Corners = S.Parts[Current].all_points
+			if Mode == "edit" && Points.length > 0 {
+				Corners = Points.copy
+			}
+			for C in Corners {
+				Places.add world_of(S.Parts[Current], C)
+			}
+		}
+		if Places.length == 0 {
+			say_done "choose something first"
+			return
+		}
+		point3 Lo = Places[0]
+		point3 Hi = Places[0]
+		for P in Places {
+			Lo = point3{lesser(Lo.X, P.X), lesser(Lo.Y, P.Y), lesser(Lo.Z, P.Z)}
+			Hi = point3{greater(Hi.X, P.X), greater(Hi.Y, P.Y), greater(Hi.Z, P.Z)}
+		}
+		LookX = (Lo.X + Hi.X) / 2
+		LookY = (Lo.Y + Hi.Y) / 2
+		LookZ = (Lo.Z + Hi.Z) / 2
+		double Dx = Hi.X - Lo.X
+		double Dy = Hi.Y - Lo.Y
+		double Dz = Hi.Z - Lo.Z
+		double Radius = sqrt(Dx * Dx + Dy * Dy + Dz * Dz) / 2
+		Away = greater Radius / sin(25 * HALF_TURN / 180), 1.5
+		say_done "looking at what's chosen, from " + metres(Away) + " away"
+	}
+
 	// the views' keys, as Blender's are: the number pad's 7, 1 and 3 from
 	// the top, north and east (with Ctrl, the other side), 5 with
 	// perspective or without, and Home all of it. True if one was pressed
@@ -1705,6 +1783,8 @@ object kiln_editor : world.window {
 			view "west"
 		} else if key_press "keypad 3" {
 			view "east"
+		} else if key_press "keypad ." {
+			view "chosen"
 		} else if key_press "keypad 5" {
 			view "flat"
 		} else if key_press "home" {

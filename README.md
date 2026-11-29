@@ -48,13 +48,17 @@ views. Rest the mouse on a button and a hint says what it is, its key, and
 what it does. A click on a button does what its key does.
 
 The view: the **middle mouse button** (or **Alt** and the left) drags it
-round what it looks at, with **Shift** across; the **wheel** (or `=` and
-`-`) brings it nearer or further; the arrow keys turn it too. The grid is
-a metre a square, the red line x, the blue z.
+round what it looks at, and with **Shift** across (panning); the **wheel**
+(or `=` and `-`) brings it nearer or further; the arrow keys turn it too,
+and with **Shift** pan it. Or drag (the left button) on the **Pan**,
+**Turn** and **Zoom** buttons at the top of the views, as Blender's are:
+handy on a touchpad. The grid is a metre a square, the red line x, the
+blue z.
 
 | View | Key (as Blender's) |
 |---|---|
 | Back to the view it began with, all of the scene in it | **Home** |
+| What's chosen (the part, the corners, the bone) in the middle, near | **Keypad .** |
 | Orthographic (no perspective, as a plan), or perspective again | **Keypad 5** |
 | From the top, or the bottom | **Keypad 7**, **Ctrl Keypad 7** |
 | From the north (-z: the way models face, so their front), or the south | **Keypad 1**, **Ctrl Keypad 1** |

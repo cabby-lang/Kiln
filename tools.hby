@@ -99,6 +99,10 @@ list tool shape_tools {
 // down the right: the views
 list tool view_tools {
 	list tool T
+	T.add tool_of("view_pan", "Pan", "Shift-drag, Shift-arrows", "Drag on this (the left button) to\nmove the view across: the scene\nfollows the mouse.")
+	T.add tool_of("view_turn", "Turn the view", "Middle-drag, arrows", "Drag on this to turn the view round\nwhat it looks at.")
+	T.add tool_of("view_zoom", "Zoom", "Wheel, = and -", "Drag on this: down, further away;\nup, nearer.")
+	T.add tool_of("view_chosen", "View chosen", "Keypad .", "What's chosen in the middle of the\nview, as near as it can be.")
 	T.add tool_of("view_all", "View all", "Home", "Everything in the middle of the view,\nas near as it can be and all be seen.")
 	T.add tool_of("view_flat", "Orthographic", "Keypad 5", "No perspective: what's further away is\nno smaller, as in a plan. Again:\nperspective.")
 	T.add tool_of("view_top", "Top", "Keypad 7", "Looking down from above.")

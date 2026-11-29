@@ -1,0 +1,48 @@
+// poses.hby — the pose library: poses kept by name, to put the bones in
+// again (a fist, a wave, standing at ease), in any animation, at any
+// frame. Each is the bones' turns, by the bones' names, so a pose kept
+// from the hand and the bones below it turns only those. They're kept in
+// the model's .kiln file, beside it, as the photos are (not in the .glb).
+
+use json
+
+object kept_pose {
+	str Name
+	list str Bones                  // the bones' names
+	list quat Turns                 // and how each is turned, from rest
+
+	kept_pose copy const {
+		kept_pose Other = {.Name = Name.copy, .Bones = Bones.copy, .Turns = Turns.copy}
+		return Other
+	}
+
+	// as JSON, for the .kiln file: {"name": "fist", "bones": {"hand": [w, x, y, z], ...}}
+	json as_json const {
+		json Out = json.lookup
+		Out["name"] = Name.copy
+		json Each = json.lookup
+		for I in Bones.length {
+			json Turn = json.list
+			Turn.add Turns[I].W
+			Turn.add Turns[I].X
+			Turn.add Turns[I].Y
+			Turn.add Turns[I].Z
+			Each[Bones[I]] = Turn
+		}
+		Out["bones"] = Each
+		return Out
+	}
+}
+
+// a pose, from the .kiln file's JSON
+kept_pose pose_from_json const json &One {
+	kept_pose P = {.Name = One["name"].str_or("pose")}
+	if One.has "bones" {
+		for Name in One["bones"].keys {
+			json Turn = One["bones"][Name]
+			P.Bones.add Name.copy
+			P.Turns.add quat{Turn[0].double_or(1), Turn[1].double_or(0), Turn[2].double_or(0), Turn[3].double_or(0)}
+		}
+	}
+	return P
+}

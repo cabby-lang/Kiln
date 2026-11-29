@@ -84,6 +84,10 @@ list tool pose_tools {
 	T.add tool_of("frame_back", "Frame back", ",", "A frame back.")
 	T.add tool_of("frame_on", "Frame on", ".", "A frame on.")
 	T.add tool_of("start", "To the start", "Shift-,", "Back to the first frame.")
+	T.add tool_of("anims", "Animations", "N", "The model's animations (a walk, a\nwave, standing idle): open one, make\na new one, rename or delete one.\nEach keeps its own keys.")
+	T.add tool_of("anim_back", "Animation before", "Page Up", "The animation before this one.")
+	T.add tool_of("anim_on", "Next animation", "Page Down", "The next animation.")
+	T.add tool_of("poses", "Pose library", "L", "Poses kept by name (a fist, a wave),\nto put the bones in again, in any\nanimation. Kept in the .kiln file.")
 	return T
 }
 

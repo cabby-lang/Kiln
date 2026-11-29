@@ -160,12 +160,19 @@ In pose mode, the time is at the top, in frames (24 a second):
 | Key | Does |
 |---|---|
 | **,** and **.** | A frame back, or on; **Shift-,** back to the start. The bones are posed as the animation has them there. |
-| **I** | Keys every bone's turn at this time, in the scene's animation (`action`, made by the first key). |
+| **I** | Keys every bone's turn at this time, in the animation shown (`action`, made by the first key). |
 | **Space** | Plays the animation, round and round, or stops it. |
+| **N** | The animations: a click chooses one, and a click again opens it. Type a new name and **New** makes it (every bone at rest); **Rename** renames the one open; **Delete** deletes the one clicked. |
+| **Page Up**, **Page Down** | The animation before, or the next. |
+| **L** | The pose library: poses kept by name, to put the bones in again. **Save** keeps the bones' turns now under the name typed (the bone chosen and those below it, or every bone, none chosen); a click on one, and again, applies it; **I** then keys it. |
 
 Between keys, each bone turns from one key's turn to the next's, the
-shorter way round. Saved, the bones are the `.glb`'s skin, and the
-animation one of its animations: a game plays it with `play "action"`.
+shorter way round. Each animation keeps its own keys, and the footer says
+which is shown (`wave (2 of 3)`). Saved, the bones are the `.glb`'s skin,
+and the animations its animations: a game plays one with `play "wave"`.
+The pose library is kept in the model's `.kiln` file, beside it, as the
+photos are: it can be used in any of the model's animations, at any
+frame.
 
 ### F5: a model's own script
 

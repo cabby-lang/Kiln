@@ -1,0 +1,50 @@
+// Kiln's animations and pose library, following a script: rigged and
+// keyed as pose-test does (a cylinder, two bones, the top one turned at
+// frame 24); that pose saved in the library (L, "bent", Save); a new
+// animation (N, "wave": every bone at rest); the pose applied there (L,
+// "bent" clicked twice) and keyed (I); another animation, "spare", made
+// and deleted (N, it clicked, Delete); back to the first (Page Up); saved,
+// and read back: the two animations in the .glb, the pose in the .kiln.
+//> added cylinder
+//> added bone bone
+//> extruded bone bone.2
+//> done
+//> skinned cylinder to 2 bones
+//> keyed 2 bones at frame 0
+//> turned bone.2 147.4 degrees
+//> keyed 2 bones at frame 24
+//> saved the pose bent (1 bone)
+//> new animation wave: every bone at rest, at frame 0
+//> the pose bent: 1 bone turned (I keys it)
+//> keyed 2 bones at frame 0
+//> new animation spare: every bone at rest, at frame 0
+//> deleted spare
+//> animation action
+//> saved tests/anims.glb
+//> shown: action
+//> action 4 keys, 1.0 seconds
+//> wave 2 keys, 0.0 seconds
+//> pose bent [bone.2]
+// script: frames 2; hold shift; tap a; release shift; frames 1; tap 4; frames 1; tap b; frames 1; hold shift; tap a; release shift; frames 1; tap e; frames 1; tap enter; frames 1; tap tab; frames 1; hold ctrl; tap p; release ctrl; frames 1; tap p; frames 1; tap i; frames 1; tap .; tap .; tap .; tap .; tap .; tap .; tap .; tap .; tap .; tap .; tap .; tap .; tap .; tap .; tap .; tap .; tap .; tap .; tap .; tap .; tap .; tap .; tap .; tap .; frames 1; point 500 200; frames 1; tap r; point 300 200; frames 2; tap enter; frames 1; tap i; frames 1; frames 1; tap l; frames 2; type bent; frames 1; point 520 476; frames 1; hold mouse left; frames 1; release mouse left; frames 1; tap n; frames 2; type wave; frames 1; tap enter; frames 2; tap l; frames 2; point 300 153; frames 1; hold mouse left; frames 1; release mouse left; frames 1; hold mouse left; frames 1; release mouse left; frames 1; tap i; frames 1; tap n; frames 2; tap delete; frames 1; type spare; frames 1; tap enter; frames 2; tap n; frames 2; point 300 202; frames 1; hold mouse left; frames 1; release mouse left; frames 1; point 420 476; frames 1; hold mouse left; frames 1; release mouse left; frames 1; tap escape; frames 1; tap page up; frames 1; hold ctrl; tap s; release ctrl; frames 1; close
+
+use files
+use json
+use local ../editor
+
+int main {
+	kiln_editor K
+	K.Path = "tests/anims.glb"
+	K.Named = true
+	K.run
+	println "shown:", K.S.Actions[K.anim].Name
+	scene S = load_glb "tests/anims.glb"
+	for A in S.Actions {
+		println A.Name, A.Keys.length, "keys,", A.length, "seconds"
+	}
+	json Kept = json.read files.read("tests/anims.kiln")
+	for P in Kept["poses"] {
+		println "pose", P["name"].str, P["bones"].keys
+	}
+	files.delete "tests/anims.glb"
+	files.delete "tests/anims.kiln"
+}

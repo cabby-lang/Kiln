@@ -11,6 +11,7 @@ use local model
 use local tools
 use local icons
 use local photos
+use local poses
 use images
 use bytes
 
@@ -59,6 +60,10 @@ object kiln_editor : world.window {
 	list int Edges                  // its edges (pairs of corners): kept while it follows the mouse
 	int EdgesOf                     // (the part they're of)
 	str SizeWords                   // how big the part chosen is, in words
+	int Anim                        // the animation shown, keyed and played (of S.Actions)
+	str Clicked                     // (the list box's line last clicked: clicked again, it's opened)
+	list kept_pose Poses            // the pose library (kept in the .kiln file)
+	bool PosesChanged               // (changed since the .kiln was written)
 	double Yaw                      // the camera: its angle round the middle it looks at,
 	double Pitch                    // up from level, and how far away
 	double Away
@@ -129,6 +134,8 @@ object kiln_editor : world.window {
 	world.text BoxSays
 	world.panel CancelBack
 	world.text CancelText
+	world.panel MiddleBack           // (the list boxes' third button: Rename, Save)
+	world.text MiddleText
 	world.panel OkBack
 	world.text OkText
 	double FileX                    // where the box is, laid out
@@ -483,8 +490,12 @@ object kiln_editor : world.window {
 		str Line = "Kiln  " + Called + "  |  " + Mode + " mode  |  " + Name
 		if Mode == "pose" {
 			Line += "  |  frame " + ((int)round(Time * FPS)).text + " (" + (round(Time * 100) / 100).text + " s)"
-			if S.Actions.length > 0 {
-				Line += " of " + ((int)round(S.Actions[0].length * FPS)).text + ", " + S.Actions[0].Name
+			int A = anim
+			if A >= 0 {
+				Line += " of " + ((int)round(S.Actions[A].length * FPS)).text + ", " + S.Actions[A].Name
+				if S.Actions.length > 1 {
+					Line += " (" + (A + 1).text + " of " + S.Actions.length.text + ")"
+				}
 			}
 		}
 		if Mode == "edit" {
@@ -920,6 +931,8 @@ object kiln_editor : world.window {
 			make_face
 		} else if Name == "merge" {
 			merge
+		} else if Name.starts_with("anim") || Name == "poses" {
+			act_on_animations Name
 		} else {
 			act_on_bones Name
 		}
@@ -1179,6 +1192,10 @@ object kiln_editor : world.window {
 		CancelBack.set_round 6
 		CancelText = add_text "Cancel", 0, 0
 		CancelText.set_size 15
+		MiddleBack = add_panel 0, 0, 90, 30, BUTTON_COLOR
+		MiddleBack.set_round 6
+		MiddleText = add_text "", 0, 0
+		MiddleText.set_size 15
 		OkBack = add_panel 0, 0, 90, 30, ON_COLOR
 		OkBack.set_round 6
 		OkText = add_text "", 0, 0
@@ -1274,8 +1291,10 @@ object kiln_editor : world.window {
 		BoxBack.set_visible On
 		BoxTitle.set_visible On
 		BoxWhere.set_visible On
-		BoxUp.set_visible On
-		BoxUpIcon.set_visible On
+		BoxUp.set_visible On && !listing
+		BoxUpIcon.set_visible On && !listing
+		MiddleBack.set_visible On && listing
+		MiddleText.set_visible On && listing
 		NameBack.set_visible On
 		NameText.set_visible On
 		NameChosen.set_visible false
@@ -1316,7 +1335,22 @@ object kiln_editor : world.window {
 	}
 
 	double field_width const {
+		if listing {
+			return FileWidth - 32 - 3 * 98
+		}
 		return FileWidth - 32 - 2 * 98
+	}
+
+	// whether the box is one of the lists (the animations, the pose
+	// library), not of files
+	bool listing const {
+		return Asking == "anims" || Asking == "poses"
+	}
+
+	// where the box's buttons are, along: 0, the last (Save, Open, Apply);
+	// 1, the one before it; 2, the one before that
+	double button_x int Which const {
+		return FileX + FileWidth - 16 - 90 - 98 * Which
 	}
 
 	// where everything in the box goes, and what it says
@@ -1336,15 +1370,40 @@ object kiln_editor : world.window {
 		} else if Asking == "open" {
 			BoxTitle.set_text "Open a model"
 			OkText.set_text "Open"
+		} else if Asking == "anims" {
+			BoxTitle.set_text "Animations"
+			OkText.set_text "New"
+			if BoxNames.contains BoxName {
+				OkText.set_text "Open"
+			}
+			MiddleText.set_text "Rename"
+			CancelText.set_text "Delete"
+		} else if Asking == "poses" {
+			BoxTitle.set_text "Pose library"
+			OkText.set_text "Apply"
+			MiddleText.set_text "Save"
+			CancelText.set_text "Delete"
 		} else {
 			BoxTitle.set_text "A photo, from the " + photo_view
 			OkText.set_text "Open"
 		}
+		if !listing {
+			CancelText.set_text "Cancel"
+		}
 		BoxTitle.move_to FileX + 16, FileY + 14
 		BoxUp.move_to FileX + 16, FileY + 44
 		BoxUpIcon.move_to FileX + 22, FileY + 48
-		BoxWhere.set_text BoxFolder
-		BoxWhere.move_to FileX + 56, FileY + 44 + (26 - BoxWhere.height) / 2
+		double WhereX = FileX + 56
+		if Asking == "anims" {
+			BoxWhere.set_text "Click one, then again to open it. Rename renames the one open."
+			WhereX = FileX + 16
+		} else if Asking == "poses" {
+			BoxWhere.set_text pose_box_words
+			WhereX = FileX + 16
+		} else {
+			BoxWhere.set_text BoxFolder
+		}
+		BoxWhere.move_to WhereX, FileY + 44 + (26 - BoxWhere.height) / 2
 		double Top = FileY + 78
 		for I in ROWS {
 			int N = BoxFirst + (int)I
@@ -1352,7 +1411,7 @@ object kiln_editor : world.window {
 			RowBacks[I].set_visible Here
 			RowNames[I].set_visible Here
 			RowFolders[I].set_visible Here && BoxNames[N].ends_with("/")
-			RowFiles[I].set_visible Here && !BoxNames[N].ends_with("/")
+			RowFiles[I].set_visible Here && !BoxNames[N].ends_with("/") && !listing
 			if Here {
 				double Y = Top + I * ROW
 				RowBacks[I].move_to FileX + 16, Y
@@ -1362,7 +1421,11 @@ object kiln_editor : world.window {
 					Shown = Shown[0 to Shown.length - 2]
 				}
 				RowNames[I].set_text Shown
-				RowNames[I].move_to FileX + 50, Y + (ROW - 2 - RowNames[I].height) / 2
+				double NameX = FileX + 50
+				if listing {
+					NameX = FileX + 26
+				}
+				RowNames[I].move_to NameX, Y + (ROW - 2 - RowNames[I].height) / 2
 				RowFolders[I].move_to FileX + 24, Y + 3
 				RowFiles[I].move_to FileX + 24, Y + 3
 				str Color = "#2a2a2f"
@@ -1393,10 +1456,16 @@ object kiln_editor : world.window {
 		} else {
 			NameChosen.set_visible false
 		}
-		CancelBack.move_to FileX + W - 16 - 188, Fy
-		CancelText.move_to FileX + W - 16 - 188 + (90 - CancelText.width) / 2, Fy + (30 - CancelText.height) / 2
-		OkBack.move_to FileX + W - 16 - 90, Fy
-		OkText.move_to FileX + W - 16 - 90 + (90 - OkText.width) / 2, Fy + (30 - OkText.height) / 2
+		int CancelAt = 1
+		if listing {
+			CancelAt = 2
+		}
+		CancelBack.move_to button_x(CancelAt), Fy
+		CancelText.move_to button_x(CancelAt) + (90 - CancelText.width) / 2, Fy + (30 - CancelText.height) / 2
+		MiddleBack.move_to button_x(1), Fy
+		MiddleText.move_to button_x(1) + (90 - MiddleText.width) / 2, Fy + (30 - MiddleText.height) / 2
+		OkBack.move_to button_x(0), Fy
+		OkText.move_to button_x(0) + (90 - OkText.width) / 2, Fy + (30 - OkText.height) / 2
 		BoxSays.move_to FileX + 16, Fy + 38
 	}
 
@@ -1604,7 +1673,15 @@ object kiln_editor : world.window {
 			int Row = row_at_mouse
 			if Row >= 0 {
 				str Name = BoxNames[BoxFirst + Row].copy
-				if Name.ends_with "/" {
+				if listing {
+					if Name == Clicked && Name == BoxName {
+						box_ok              // (clicked again: open it, or apply it)
+						return
+					}
+					Clicked = Name.copy
+					set_name Name
+					BoxSays.set_text ""
+				} else if Name.ends_with "/" {
 					go_to_folder BoxFolder + Name
 				} else if Asking != "save" {
 					box_done BoxFolder + Name
@@ -1613,7 +1690,7 @@ object kiln_editor : world.window {
 					set_name Name
 					BoxSure = false
 				}
-			} else if mouse_in FileX + 16, FileY + 44, 30, 26 {
+			} else if !listing && mouse_in(FileX + 16, FileY + 44, 30, 26) {
 				go_up
 			} else if mouse_in field_x, Fy, field_width, 30 {
 				Cursor = cursor_at_mouse
@@ -1621,10 +1698,17 @@ object kiln_editor : world.window {
 					Mark = Cursor
 				}
 				Marking = true
-			} else if mouse_in FileX + FileWidth - 16 - 188, Fy, 90, 30 {
+			} else if listing && mouse_in(button_x(2), Fy, 90, 30) {
+				list_delete
+			} else if listing && mouse_in(button_x(1), Fy, 90, 30) {
+				list_middle
+				if !Boxing {
+					return
+				}
+			} else if !listing && mouse_in(button_x(1), Fy, 90, 30) {
 				box_done ""
 				return
-			} else if mouse_in FileX + FileWidth - 16 - 90, Fy, 90, 30 {
+			} else if mouse_in button_x(0), Fy, 90, 30 {
 				box_ok
 				return
 			}
@@ -1643,6 +1727,10 @@ object kiln_editor : world.window {
 	// Saving over a file that's there is asked first; and so is opening
 	// another, with changes to this one not saved.
 	void box_ok {
+		if listing {
+			list_ok
+			return
+		}
 		if BoxName == "" {
 			BoxSays.set_text "type a name first"
 			return
@@ -1679,6 +1767,11 @@ object kiln_editor : world.window {
 		Boxing = false
 		show_box false
 		BoxSays.set_text ""
+		if listing {
+			Asking = ""
+			show_words
+			return
+		}
 		str Path2 = Chosen.copy
 		str Here = directories.current + "/"
 		if Path2.starts_with Here {
@@ -1705,11 +1798,268 @@ object kiln_editor : world.window {
 		lay_out_box
 	}
 
+	// ---- animations, and the pose library
+
+	// the animation shown (-1: there's none), whatever undo's done
+	int anim const {
+		if S.Actions.length == 0 {
+			return -1
+		} else if Anim < 0 || Anim >= S.Actions.length {
+			return 0
+		}
+		return Anim
+	}
+
+	void act_on_animations const str &Name {
+		if Name == "anims" {
+			open_list "anims"
+		} else if Name == "poses" {
+			open_list "poses"
+		} else if Name == "anim_on" {
+			to_anim anim + 1
+		} else if Name == "anim_back" {
+			to_anim anim - 1
+		}
+	}
+
+	// animation A (round from the last to the first), from its start
+	void to_anim int A {
+		if S.Actions.length == 0 {
+			say_done "no animations: N makes one"
+			return
+		}
+		Anim = (A + (int)S.Actions.length) % (int)S.Actions.length
+		Playing = false
+		S.rest
+		to_time 0
+		say_done "animation " + S.Actions[Anim].Name
+	}
+
+	// the animations' box, or the pose library's
+	void open_list const str &Kind {
+		Asking = Kind.copy
+		Boxing = true
+		BoxSure = false
+		BoxFrames = 0
+		Repeating = ""
+		Marking = false
+		BoxFirst = 0
+		Clicked = ""
+		list_names
+		str Name = ""
+		if Kind == "anims" && anim >= 0 {
+			Name = S.Actions[anim].Name.copy
+		}
+		set_name Name
+		Mark = 0
+		hide_hint
+		Playing = false
+		show_box true
+	}
+
+	// the names the box lists
+	void list_names {
+		BoxNames.clear
+		if Asking == "anims" {
+			for A in S.Actions {
+				BoxNames.add A.Name.copy
+			}
+		} else {
+			for P in Poses {
+				BoxNames.add P.Name.copy
+			}
+		}
+		if BoxFirst > BoxNames.length - ROWS {
+			BoxFirst = greater_int((int)BoxNames.length - ROWS, 0)
+		}
+	}
+
+	// what the pose library's box says: which bones a pose saved now keeps
+	str pose_box_words const {
+		if Bone >= 0 {
+			return "Click one, then again to apply it. Save keeps " + S.Bones[Bone].Name + " and below."
+		}
+		return "Click one, then again to apply it. Save keeps every bone."
+	}
+
+	// the last button: an animation opened (or made, a new name), or a pose
+	// applied
+	void list_ok {
+		if BoxName == "" {
+			BoxSays.set_text "type a name first"
+			return
+		}
+		str Name = BoxName.copy
+		if Asking == "anims" {
+			box_done ""
+			int Found = -1
+			for I in S.Actions.length {
+				if S.Actions[I].Name == Name {
+					Found = (int)I
+				}
+			}
+			if Found < 0 {
+				S.keep
+				Found = S.action_named Name
+				Anim = Found
+				S.rest
+				Time = 0
+				show_pose
+				say_done "new animation " + Name + ": every bone at rest, at frame 0"
+				return
+			}
+			to_anim Found
+			return
+		}
+		int P = pose_named Name
+		if P < 0 {
+			BoxSays.set_text "there's no pose called that"
+			return
+		}
+		box_done ""
+		apply_pose P
+	}
+
+	// the middle button: the animation open renamed, or a pose saved
+	void list_middle {
+		if BoxName == "" {
+			BoxSays.set_text "type a name first"
+			return
+		}
+		str Name = BoxName.copy
+		if Asking == "anims" {
+			int A = anim
+			if A < 0 {
+				BoxSays.set_text "there's no animation to rename: New makes one"
+				return
+			} else if BoxNames.contains(Name) && S.Actions[A].Name != Name {
+				BoxSays.set_text "there's an animation called that already"
+				return
+			}
+			S.keep
+			str Was = S.Actions[A].Name.copy
+			S.Actions[A].Name = Name.copy
+			box_done ""
+			say_done "renamed " + Was + " " + Name
+			return
+		}
+		if S.Bones.length == 0 {
+			BoxSays.set_text "there are no bones to keep a pose of"
+			return
+		}
+		int P = pose_named Name
+		if P >= 0 && !BoxSure {
+			BoxSure = true
+			BoxSays.set_text "There's a pose called that already. Save again to save over it."
+			println BoxSays.text
+			return
+		}
+		kept_pose Kept = pose_now Name
+		int Count = (int)Kept.Bones.length
+		if P >= 0 {
+			Poses[P] = Kept
+		} else {
+			Poses.add Kept
+		}
+		PosesChanged = true
+		box_done ""
+		say_done "saved the pose " + Name + " (" + count(Count, "bone") + ")"
+	}
+
+	// the first button: what's named deleted (the box stays open)
+	void list_delete {
+		str Name = BoxName.copy
+		if Asking == "anims" {
+			int Found = -1
+			for I in S.Actions.length {
+				if S.Actions[I].Name == Name {
+					Found = (int)I
+				}
+			}
+			if Found < 0 {
+				BoxSays.set_text "click the animation to delete first"
+				return
+			}
+			S.keep
+			S.Actions.remove_at Found
+			if Anim >= Found && Anim > 0 {
+				Anim--
+			}
+			S.rest
+			to_time 0
+		} else {
+			int P = pose_named Name
+			if P < 0 {
+				BoxSays.set_text "click the pose to delete first"
+				return
+			}
+			Poses.remove_at P
+			PosesChanged = true
+		}
+		set_name ""
+		list_names
+		BoxSays.set_text "deleted " + Name
+		println BoxSays.text
+	}
+
+	// the pose called Name, in the library (-1: none)
+	int pose_named const str &Name const {
+		for I in Poses.length {
+			if Poses[I].Name == Name {
+				return (int)I
+			}
+		}
+		return -1
+	}
+
+	// the bones' turns now, as a pose called Name: the bone chosen and those
+	// below it, or (none chosen) all of them
+	kept_pose pose_now const str &Name const {
+		kept_pose P = {.Name = Name.copy}
+		for B in S.Bones.length {
+			if Bone < 0 || below(Bone, (int)B) {
+				P.Bones.add S.Bones[B].Name.copy
+				P.Turns.add S.Bones[B].Turn
+			}
+		}
+		return P
+	}
+
+	// whether bone B is Top, or hangs from it (however far down)
+	bool below int Top, int B const {
+		int At = B
+		while At >= 0 {
+			if At == Top {
+				return true
+			}
+			At = S.Bones[At].Parent
+		}
+		return false
+	}
+
+	// pose P put on the bones it has (by name): the rest are as they were.
+	// Key it (I) to keep it in the animation at this frame.
+	void apply_pose int P {
+		S.keep
+		int Moved = 0
+		kept_pose Kept = Poses[P].copy
+		for I in Kept.Bones.length {
+			for B in S.Bones.length {
+				if S.Bones[B].Name == Kept.Bones[I] {
+					S.Bones[B].Turn = Kept.Turns[I]
+					Moved++
+				}
+			}
+		}
+		show_pose
+		say_done "the pose " + Kept.Name + ": " + count(Moved, "bone") + " turned (I keys it)"
+	}
+
 	// ---- opening another model
 
 	// whether there are changes since it was last saved (or opened)
 	bool changed const {
-		return S.Changes != SavedAt
+		return S.Changes != SavedAt || PosesChanged
 	}
 
 	// the box, for a model to open
@@ -1737,6 +2087,9 @@ object kiln_editor : world.window {
 		Faces.clear
 		Time = 0
 		Playing = false
+		Anim = 0
+		Poses.clear
+		PosesChanged = false
 		for Shape in PhotoShapes {
 			Shape.remove
 		}
@@ -1989,10 +2342,11 @@ object kiln_editor : world.window {
 	// for house.glb), if there's anything to keep, or there was before
 	void save_kiln {
 		str Kiln = kiln_file_of Path
-		if Photos.length == 0 && !SeeThrough && !files.exists(Kiln) {
+		if Photos.length == 0 && !SeeThrough && Poses.length == 0 && !files.exists(Kiln) {
 			return
 		}
-		files.write Kiln, kiln_text(Photos, SeeThrough, Kiln)
+		files.write Kiln, kiln_text(Photos, SeeThrough, Poses, Kiln)
+		PosesChanged = false
 	}
 
 	// the .kiln file beside the model, read, if there's one: its photos
@@ -2009,6 +2363,12 @@ object kiln_editor : world.window {
 		}
 		json Settings = json.read Text
 		SeeThrough = Settings["see_through"].bool_or false
+		Poses.clear
+		if Settings.has "poses" {
+			for One in Settings["poses"] {
+				Poses.add pose_from_json(One)
+			}
+		}
 		str Folder = folder_of_path Kiln
 		for One in Settings["photos"] {
 			photo P
@@ -2988,6 +3348,14 @@ object kiln_editor : world.window {
 			act "frame_back"
 		} else if key_press "." {
 			act "frame_on"
+		} else if key_press "page up" {
+			act "anim_back"
+		} else if key_press "page down" {
+			act "anim_on"
+		} else if key_press "n" {
+			act "anims"
+		} else if key_press "l" {
+			act "poses"
 		}
 	}
 
@@ -3057,16 +3425,17 @@ object kiln_editor : world.window {
 		return false
 	}
 
-	// every bone's turn now, a key at this time, in the scene's first
-	// animation ("action", made if there's none)
+	// every bone's turn now, a key at this time, in the animation shown
+	// ("action", made if there's none)
 	void key_all {
 		if S.Bones.length == 0 {
 			return
 		}
 		S.keep
-		int A = 0
-		if S.Actions.length == 0 {
+		int A = anim
+		if A < 0 {
 			A = S.action_named "action"
+			Anim = A
 		}
 		for B in S.Bones.length {
 			S.Actions[A].set_key (int)B, Time, S.Bones[B].Turn
@@ -3081,20 +3450,21 @@ object kiln_editor : world.window {
 		if Time < 0 {
 			Time = 0
 		}
-		if S.Actions.length > 0 {
-			S.pose_at 0, Time
+		if anim >= 0 {
+			S.pose_at anim, Time
 		}
 		show_pose
 	}
 
 	// playing: a frame on each frame, from the start again after the end
 	void play_on {
-		if S.Actions.length == 0 || S.Actions[0].length <= 0 {
+		int A = anim
+		if A < 0 || S.Actions[A].length <= 0 {
 			Playing = false
 			return
 		}
 		double Next = Time + 1.0 / 60
-		if Next > S.Actions[0].length {
+		if Next > S.Actions[A].length {
 			Next = 0
 		}
 		to_time Next

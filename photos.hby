@@ -5,6 +5,7 @@
 // with the pictures' paths, where each is and how big.
 
 use json
+use local poses
 
 // how far behind the scene, from its view, a photo is: behind the model
 const double PHOTO_BEHIND = 50
@@ -83,10 +84,10 @@ str folder_of_path const str &Path {
 	return Path[0 to At]
 }
 
-// the photos, and whether the model's drawn see-through, as a .kiln file:
-// each picture's path from the file's folder, if it's in it, so the
-// folder can be moved, photos and all
-str kiln_text const list photo &Photos, bool SeeThrough, const str &KilnPath {
+// the photos, whether the model's drawn see-through, and the pose
+// library, as a .kiln file: each picture's path from the file's folder, if
+// it's in it, so the folder can be moved, photos and all
+str kiln_text const list photo &Photos, bool SeeThrough, const list kept_pose &Poses, const str &KilnPath {
 	json Out = json.lookup
 	Out["kiln"] = 1
 	Out["see_through"] = SeeThrough
@@ -108,5 +109,12 @@ str kiln_text const list photo &Photos, bool SeeThrough, const str &KilnPath {
 		List.add One
 	}
 	Out["photos"] = List
+	if Poses.length > 0 {
+		json Kept = json.list
+		for P in Poses {
+			Kept.add P.as_json
+		}
+		Out["poses"] = Kept
+	}
 	return Out.pretty
 }

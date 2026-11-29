@@ -1,0 +1,32 @@
+// Kiln's reference photos, following a script: a cube; photos mode (from
+// the north, orthographic); a photo added (Shift-A, the file box answered
+// with tests/photo.png), moved up (G, with Ctrl: to tenths of a metre), and
+// faded (C); the parts see-through (Alt-Z); saved (Ctrl-S): the photo's
+// kept in tests/photos.kiln, beside the .glb, its picture's path from
+// there. Then that file read.
+//> added cube
+//> which picture, from the north?
+//> a photo from the north: G moves it, S scales it, C fades it
+//> the photo from the north: 6.47 m wide, 4.85 m high
+//> the photo from the north at 75%
+//> saved tests/photos.glb
+//> north photo.png 0.75 up 0.8
+//> see-through: true
+// script: frames 2; hold shift; tap a; release shift; frames 1; tap 1; frames 2; point 175 21; frames 1; hold mouse left; frames 1; release mouse left; frames 2; hold shift; tap a; release shift; frames 2; pick tests/photo.png; frames 2; point 400 300; frames 1; tap g; frames 1; hold ctrl; point 400 240; frames 2; tap enter; release ctrl; frames 1; tap c; frames 1; hold alt; tap z; release alt; frames 1; hold ctrl; tap s; release ctrl; frames 2; shot /tmp/ks/photos.png; close
+
+use files
+use json
+use local ../editor
+
+int main {
+	kiln_editor K
+	K.Path = "tests/photos.glb"
+	K.Named = true
+	K.run
+	json Kept = json.read files.read("tests/photos.kiln")
+	json P = Kept["photos"][0]
+	println P["view"].str, P["picture"].str, P["fade"].double, "up", P["up"].double
+	println "see-through:", Kept["see_through"].bool
+	files.delete "tests/photos.glb"
+	files.delete "tests/photos.kiln"
+}

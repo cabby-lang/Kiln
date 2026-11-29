@@ -20,6 +20,7 @@ list tool mode_tools {
 	T.add tool_of("edit", "Edit", "Tab", "Edit mode: the part chosen's corners,\nedges and faces. Tab goes back.")
 	T.add tool_of("bones", "Bones", "B", "Bones mode: the armature, at rest:\nbones added, extruded and moved.")
 	T.add tool_of("pose", "Pose", "P", "Pose mode: the bones turned, and\nthe animation keyed and played.")
+	T.add tool_of("photos", "Photos", "", "Photos mode: a reference photo for\neach view (top, north ...), behind the\nmodel, seen only from there,\northographic. Kept in the .kiln file\nbeside the model, not in the .glb.")
 	return T
 }
 
@@ -106,5 +107,17 @@ list tool view_tools {
 	T.add tool_of("view_south", "South", "Ctrl Keypad 1", "From the south (+z): their back.")
 	T.add tool_of("view_east", "East", "Keypad 3", "From the east (+x).")
 	T.add tool_of("view_west", "West", "Ctrl Keypad 3", "From the west (-x).")
+	T.add tool_of("see_through", "See-through", "Alt-Z", "The parts drawn see-through, to see\na photo behind them. Again: solid.")
+	return T
+}
+
+// photos mode's: for the photo from the view the camera's in
+list tool photo_tools {
+	list tool T
+	T.add tool_of("photo_add", "Add a photo", "Shift-A", "A picture, as the photo from this\nview (instead of the one there was).")
+	T.add tool_of("photo_move", "Move the photo", "G", "Moves it, following the mouse\n(Ctrl: to tenths of a metre).")
+	T.add tool_of("photo_scale", "Scale the photo", "S", "Bigger, the mouse to the right;\nsmaller, to the left.")
+	T.add tool_of("photo_fade", "Fade the photo", "C", "Fainter: 75%, 50%, 25%, then as it\nis again.")
+	T.add tool_of("photo_delete", "Take the photo away", "X", "The photo from this view, gone.")
 	return T
 }

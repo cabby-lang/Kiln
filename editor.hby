@@ -10,6 +10,8 @@ use shell
 use local model
 use local tools
 use local icons
+use local photos
+use images
 use bytes
 
 const double PICK = 14             // pixels: how near the mouse a corner, edge or face is, to choose it
@@ -86,6 +88,11 @@ object kiln_editor : world.window {
 	point3 Anchor                   // what's moved, from: the corner of it nearest the mouse, as it began
 	point3 Moved                    // how far it's moved, now (for the words)
 	double Amount                   // how far it's turned (degrees), or scaled (times)
+	list photo Photos               // the reference photos (kept in the .kiln file, not the .glb)
+	list world.shape PhotoShapes    // and each, drawn
+	photo WasPhoto                  // a photo as it was before it followed the mouse
+	bool SeeThrough                 // the parts drawn see-through, to see a photo behind them
+	str Asking                      // what a file box is asking: "save" (where), "photo" (which)
 	int Hover                       // the button the mouse is on (-1: none)
 	int Rested                      // frames it's been there
 	world.panel HintBox             // the hint, beside it
@@ -117,6 +124,7 @@ object kiln_editor : world.window {
 		Away = 7
 		add_floor
 		make_toolbars
+		load_kiln
 		show_all
 		on_frame step
 	}
@@ -158,6 +166,9 @@ object kiln_editor : world.window {
 		list int Tris
 		drawn_triangles I, Points3, Tris
 		str Color = S.Parts[I].Color.copy
+		if SeeThrough && Color.length == 7 {
+			Color += "70"                   // (see-through: a photo behind shows)
+		}
 		double X = S.Parts[I].AtX
 		double Y = S.Parts[I].AtY
 		double Z = S.Parts[I].AtZ
@@ -236,7 +247,7 @@ object kiln_editor : world.window {
 			Mark.remove
 		}
 		Marks.clear
-		if Current < 0 || Mode == "bones" || Mode == "pose" {
+		if Current < 0 || Mode == "bones" || Mode == "pose" || Mode == "photos" {
 			return
 		}
 		part P = S.Parts[Current].copy
@@ -304,6 +315,9 @@ object kiln_editor : world.window {
 				Name = "bone " + S.Bones[Bone].Name + ", " + metres(Long) + " long"
 			}
 		}
+		if Mode == "photos" {
+			Name = photo_words
+		}
 		str Called = Path.copy
 		if !Named {
 			Called = "(not saved yet)"
@@ -358,7 +372,7 @@ object kiln_editor : world.window {
 		}
 		for T in all_tools {
 			if !IconNames.contains(T.Name) {
-				str Png = icon_png T.Name
+				str Png = icon_png icon_of(T.Name)
 				if Png != "" {
 					world.picture Icon = add_picture_of bytes.from_base64(Png), 0, 0, ICON, ICON
 					Icon.set_visible false
@@ -393,7 +407,7 @@ object kiln_editor : world.window {
 	// every tool there is, for their icons
 	list tool all_tools const {
 		list tool All = mode_tools
-		for Group in 0 to 6 {
+		for Group in 0 to 7 {
 			list tool More = tools_in Group
 			for T in More {
 				All.add tool_of(T.Name, T.Label, T.Key, T.Hint)
@@ -415,6 +429,8 @@ object kiln_editor : world.window {
 			return pose_tools
 		} else if Group == 5 {
 			return shape_tools
+		} else if Group == 6 {
+			return photo_tools
 		}
 		return view_tools
 	}
@@ -517,6 +533,8 @@ object kiln_editor : world.window {
 			return bone_tools
 		} else if Mode == "pose" {
 			return pose_tools
+		} else if Mode == "photos" {
+			return photo_tools
 		}
 		return object_tools
 	}
@@ -573,6 +591,8 @@ object kiln_editor : world.window {
 			return Adding
 		} else if Name == "view_flat" {
 			return Flat
+		} else if Name == "see_through" {
+			return SeeThrough
 		}
 		return false
 	}
@@ -679,6 +699,13 @@ object kiln_editor : world.window {
 		} else if Name == "bones" || Name == "pose" {
 			to_objects
 			to_mode Name
+		} else if Name == "photos" {
+			to_photos
+		} else if Name == "see_through" {
+			SeeThrough = !SeeThrough
+			show_all
+		} else if Name.starts_with "photo_" {
+			act_on_photos Name
 		} else if Name == "undo" {
 			undo
 		} else if Name == "save" {
@@ -777,7 +804,10 @@ object kiln_editor : world.window {
 
 	// back to object mode, from whichever
 	void to_objects {
-		if Mode == "edit" {
+		if Mode == "photos" {
+			Mode = "object"
+			show_all
+		} else if Mode == "edit" {
 			switch_mode
 		} else if Mode != "object" {
 			to_mode "object"
@@ -803,7 +833,12 @@ object kiln_editor : world.window {
 	void step {
 		hover
 		if file_answered {
-			saved_as chosen_file
+			if Asking == "photo" {
+				add_photo chosen_file
+			} else {
+				saved_as chosen_file
+			}
+			Asking = ""
 		}
 		if asking_file {
 			return                      // (waiting for where to save)
@@ -818,6 +853,8 @@ object kiln_editor : world.window {
 			follow_tail
 		} else if Doing == "pose" {
 			follow_pose
+		} else if Doing.starts_with "photo" {
+			follow_photo
 		} else if Doing != "" {
 			follow_mouse
 		} else {
@@ -875,6 +912,7 @@ object kiln_editor : world.window {
 	}
 
 	void place_camera {
+		show_photos
 		if Flat {
 			// (orthographic: as much seen as the perspective would see at
 			// the middle, 60 degrees top to bottom, Away from it)
@@ -886,6 +924,300 @@ object kiln_editor : world.window {
 		double Up = Pitch * HALF_TURN / 180
 		move_camera_to LookX + Away * cos(Up) * sin(A), LookY + Away * sin(Up), LookZ + Away * cos(Up) * cos(A)
 		point_camera_at LookX, LookY, LookZ
+	}
+
+	// a tool's icon (some share another's)
+	str icon_of const str &Name const {
+		if Name == "photo_move" {
+			return "move"
+		} else if Name == "photo_scale" {
+			return "scale"
+		}
+		return Name.copy
+	}
+
+	// ---- reference photos
+
+	// photos mode: orthographic, from one of the six views (north, if it
+	// wasn't from one), the photo from there to add, move, scale and fade
+	void to_photos {
+		to_objects
+		Mode = "photos"
+		Points.clear
+		Faces.clear
+		Flat = true
+		if photo_view == "" {
+			view "north"
+		}
+		show_all
+	}
+
+	// which of the six views the camera's looking from ("" if none, or it
+	// isn't orthographic): the photo from there is shown
+	str photo_view const {
+		if !Flat {
+			return ""
+		} else if Pitch > 89 {
+			return "top"
+		} else if Pitch < -89 {
+			return "bottom"
+		} else if Pitch < -1 || Pitch > 1 {
+			return ""
+		}
+		double A = Yaw
+		while A > 180 {
+			A -= 360
+		}
+		while A <= -180 {
+			A += 360
+		}
+		if A > 179 || A < -179 {
+			return "north"
+		} else if A > -1 && A < 1 {
+			return "south"
+		} else if A > 89 && A < 91 {
+			return "east"
+		} else if A > -91 && A < -89 {
+			return "west"
+		}
+		return ""
+	}
+
+	// the photo from a view (-1: none)
+	int photo_from const str &View const {
+		for I in Photos.length {
+			if Photos[I].View == View {
+				return (int)I
+			}
+		}
+		return -1
+	}
+
+	// each photo shown only from its own view
+	void show_photos {
+		str Now = photo_view
+		for I in Photos.length {
+			PhotoShapes[I].set_visible Photos[I].View == Now
+		}
+	}
+
+	// a photo, drawn: a plane, the picture on it, turned to face its view
+	world.shape photo_shape const photo &P {
+		point3 At = P.place
+		point3 Turn = P.turned
+		world.shape Plane = add_plane P.Width, P.Width * P.Aspect, P.color, At.X, At.Y, At.Z
+		Plane.set_picture P.Picture
+		Plane.set_glow true
+		Plane.set_angle Turn.X
+		Plane.set_tilt Turn.Y
+		Plane.set_roll Turn.Z
+		return Plane
+	}
+
+	// photo I drawn again (moved, scaled, faded)
+	void redraw_photo int I {
+		PhotoShapes[I].remove
+		photo P = Photos[I].copy
+		world.shape Shape = photo_shape P
+		PhotoShapes[I] = Shape
+		show_photos
+	}
+
+	void photo_keys {
+		if key_press("tab") || key_press("escape") {
+			act "object"
+		} else if key_hold("shift") && key_press("a") {
+			act "photo_add"
+		} else if key_press "g" {
+			act "photo_move"
+		} else if key_press "s" {
+			act "photo_scale"
+		} else if key_press "c" {
+			act "photo_fade"
+		} else if key_press("x") || key_press("delete") {
+			act "photo_delete"
+		}
+	}
+
+	void act_on_photos const str &Name {
+		str View = photo_view
+		if View == "" {
+			say_done "choose a view first: top, bottom, north, south, east or west"
+			return
+		}
+		if Name == "photo_add" {
+			Asking = "photo"
+			ask_open_file "", "Pictures", "png;jpg;jpeg;bmp;gif"
+			say_done "which picture, from the " + View + "?"
+			return
+		}
+		int I = photo_from View
+		if I < 0 {
+			say_done "there's no photo from the " + View + ": Shift-A adds one"
+			return
+		}
+		if Name == "photo_move" || Name == "photo_scale" {
+			WasPhoto = Photos[I].copy
+			Doing = Name.copy
+			FromX = mouse_x
+			FromY = mouse_y
+			show_words
+		} else if Name == "photo_fade" {
+			Photos[I].Fade -= 0.25          // (as it is, then fainter: 75%, 50%, 25%, and round again)
+			if Photos[I].Fade < 0.2 {
+				Photos[I].Fade = 1
+			}
+			redraw_photo I
+			say_done "the photo from the " + View + " at " + ((int)round(Photos[I].Fade * 100)).text + "%"
+		} else if Name == "photo_delete" {
+			PhotoShapes[I].remove
+			PhotoShapes.remove_at I
+			Photos.remove_at I
+			say_done "the photo from the " + View + " taken away"
+		}
+		show_words
+	}
+
+	// a picture, the photo from this view (instead of one that was)
+	void add_photo const str &Picture {
+		str View = photo_view
+		if Picture == "" {
+			say_done "no photo added"
+			return
+		} else if View == "" {
+			say_done "choose a view first: top, bottom, north, south, east or west"
+			return
+		} else if !files.exists Picture {
+			say_done "there's no picture at " + Picture
+			return
+		}
+		images.picture Image = images.load Picture
+		photo P
+		P.View = View.copy
+		P.Picture = Picture.copy
+		P.Aspect = (double)Image.height / Image.width
+		double Seen = 2 * Away * tan(30 * HALF_TURN / 180)
+		P.Width = Seen * 0.8 / greater(P.Aspect, 1)   // (most of the view, whatever its shape)
+		P.Across = LookX
+		P.Up = LookY
+		P.Fade = 1
+		int Was = photo_from View
+		if Was >= 0 {
+			PhotoShapes[Was].remove
+			PhotoShapes.remove_at Was
+			Photos.remove_at Was
+		}
+		Photos.add P.copy
+		world.shape Shape = photo_shape P
+		PhotoShapes.add Shape
+		show_photos
+		say_done "a photo from the " + View + ": G moves it, S scales it, C fades it"
+		show_words
+	}
+
+	// a photo following the mouse: moved across the view, or scaled (to the
+	// right, bigger); Ctrl: to tenths of a metre
+	void follow_photo {
+		int I = photo_from WasPhoto.View
+		if I < 0 {
+			Doing = ""
+			return
+		}
+		double PerPixel = 2 * Away * tan(30 * HALF_TURN / 180) / height
+		double Dx = mouse_x - FromX
+		double Dy = mouse_y - FromY
+		Photos[I] = WasPhoto.copy
+		if Doing == "photo_move" {
+			Photos[I].Across += Dx * PerPixel
+			Photos[I].Up -= Dy * PerPixel
+			if key_hold "ctrl" {
+				Photos[I].Across = to_step Photos[I].Across, SNAP_STEP
+				Photos[I].Up = to_step Photos[I].Up, SNAP_STEP
+			}
+			Moved = point3{Photos[I].Across - WasPhoto.Across, Photos[I].Up - WasPhoto.Up, 0}
+		} else {
+			Photos[I].Width = WasPhoto.Width * pow(2, Dx / 200)
+			if key_hold "ctrl" {
+				Photos[I].Width = greater to_step(Photos[I].Width, SNAP_STEP), SNAP_STEP
+			}
+			Amount = Photos[I].Width / WasPhoto.Width
+		}
+		redraw_photo I
+		show_words
+		if key_press("mouse left") || key_press("enter") {
+			Doing = ""
+			say_done "the photo from the " + WasPhoto.View + ": " + photo_size(I)
+		} else if key_press("escape") || key_press("mouse right") {
+			Photos[I] = WasPhoto.copy
+			redraw_photo I
+			Doing = ""
+			say_done "put back"
+		}
+	}
+
+	str photo_size int I const {
+		return metres(Photos[I].Width) + " wide, " + metres(Photos[I].Width * Photos[I].Aspect) + " high"
+	}
+
+	// what the words along the bottom say of the photos, in photos mode
+	str photo_words const {
+		str View = photo_view
+		if View == "" {
+			return "choose a view: top, bottom, north, south, east or west"
+		}
+		int I = photo_from View
+		if I < 0 {
+			return "no photo from the " + View + " (Shift-A adds one)"
+		}
+		return "the photo from the " + View + ", " + photo_size(I)
+	}
+
+	// the photos, and see-through, written beside the model (house.kiln
+	// for house.glb), if there's anything to keep, or there was before
+	void save_kiln {
+		str Kiln = kiln_file_of Path
+		if Photos.length == 0 && !SeeThrough && !files.exists(Kiln) {
+			return
+		}
+		files.write Kiln, kiln_text(Photos, SeeThrough, Kiln)
+	}
+
+	// the .kiln file beside the model, read, if there's one: its photos
+	// (those whose pictures are still there), and see-through
+	void load_kiln {
+		str Kiln = kiln_file_of Path
+		if !Named || !files.exists(Kiln) {
+			return
+		}
+		str Text = files.read Kiln
+		if !json.can_read(Text) {
+			say_done Kiln + " can't be read: it isn't JSON"
+			return
+		}
+		json Settings = json.read Text
+		SeeThrough = Settings["see_through"].bool_or false
+		str Folder = folder_of_path Kiln
+		for One in Settings["photos"] {
+			photo P
+			P.View = One["view"].str_or "north"
+			P.Picture = One["picture"].str_or ""
+			if !P.Picture.starts_with "/" {
+				P.Picture = Folder + P.Picture
+			}
+			if !files.exists P.Picture {
+				say_done "the photo " + P.Picture + " isn't there"
+				continue
+			}
+			P.Across = One["across"].double_or 0
+			P.Up = One["up"].double_or 0
+			P.Width = One["width"].double_or 4
+			P.Aspect = One["aspect"].double_or 1
+			P.Fade = One["fade"].double_or 1
+			Photos.add P.copy
+			world.shape Shape = photo_shape P
+			PhotoShapes.add Shape
+		}
+		show_photos
 	}
 
 	// ---- views
@@ -1022,10 +1354,14 @@ object kiln_editor : world.window {
 			act "script"
 		} else if view_keys Ctrl {
 			return
+		} else if key_hold("alt") && key_press("z") {
+			act "see_through"
 		} else if Mode == "bones" {
 			bone_keys
 		} else if Mode == "pose" {
 			pose_keys
+		} else if Mode == "photos" {
+			photo_keys
 		} else if key_press "tab" {
 			switch_mode
 		} else if Ctrl && key_press("p") {
@@ -1513,7 +1849,9 @@ object kiln_editor : world.window {
 
 	// how far what's following the mouse has gone, in words
 	str amount_text const {
-		if Doing == "turn" || Doing == "pose" {
+		if Doing == "photo_scale" {
+			return "the photo " + (round(Amount * 100) / 100).text + " times as big"
+		} else if Doing == "turn" || Doing == "pose" {
 			return "turned " + (round(Amount * 10) / 10).text + " degrees"
 		} else if Doing == "scale" {
 			return "scaled " + (round(Amount * 100) / 100).text + " times"
@@ -2097,6 +2435,7 @@ object kiln_editor : world.window {
 			return
 		}
 		S.save_glb Path
+		save_kiln
 		say_done "saved " + Path
 	}
 
@@ -2107,6 +2446,7 @@ object kiln_editor : world.window {
 		if !Suggested.starts_with "/" {
 			Suggested = directories.current + "/" + Suggested
 		}
+		Asking = "save"
 		ask_save_file Suggested, "3D models (.glb)", "glb"
 		say_done "where should it be saved?"
 	}

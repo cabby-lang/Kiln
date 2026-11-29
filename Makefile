@@ -15,7 +15,7 @@ PREFIX ?= $(HOME)/.local
 BINDIR ?= $(PREFIX)/bin
 DATADIR ?= $(PREFIX)/share
 NEEDS = 1.68.0
-SOURCES = kiln.cby editor.hby tools.hby icons.hby photos.hby model.hby model.cby
+SOURCES = kiln.cby editor.hby tools.hby icons.hby photos.hby poses.hby model.hby model.cby
 
 # the launchers' and icons' caches brought up to date (when the computer
 # has the programs for them)

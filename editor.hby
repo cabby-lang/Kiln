@@ -8,6 +8,8 @@ use files
 use shell
 use local model
 use local tools
+use local icons
+use bytes
 
 const double PICK = 14             // pixels: how near the mouse a corner, edge or face is, to choose it
 const double DOT = 0.045            // a corner's dot, in edit mode, metres across
@@ -19,12 +21,12 @@ const str PALETTE = "#c8c8c8 #e06030 #f2c14e #6fbf4a #3a7bd5 #8e5bd5 #7a4a24 #f4
 
 // the toolbars: across the top (the modes, and saving), down the left (the
 // tools for the mode), and the line along the bottom (what's what)
-const double BAR = 38                // the top's height, in pixels
+const double BAR = 42                // the top's height, in pixels
 const double FOOT = 28               // the bottom's
-const double COLUMN = 176            // the left's buttons' width
-const double BUTTON = 28             // a button's height
+const double BUTTON = 34             // a button, square
+const double ICON = 22               // its icon
 const double GAP = 4                 // between buttons
-const int BUTTONS = 32               // buttons made, for whatever's shown
+const int BUTTONS = 40               // buttons made, for whatever's shown
 const int HINT_AFTER = 24            // frames the mouse rests on a button before its hint
 const str BAR_COLOR = "#1e1e21f0"
 const str BUTTON_COLOR = "#2e2e33f0"
@@ -64,13 +66,13 @@ object kiln_editor : world.window {
 	world.panel SaidBox
 	world.panel Header              // the toolbars' backs
 	world.panel Footer
-	list world.panel Boxes          // the buttons: BUTTONS of them, made once, each a box,
-	list world.text Labels          // its label, and its key
-	list world.text KeyTexts
-	list tool Bar                   // what the first Bar.length of them are now
+	list world.panel Boxes          // the buttons: BUTTONS of them, made once
+	list str IconNames              // the icons, made once each, by name, over them
+	list world.picture Icons
+	list tool Bar                   // what the first Bar.length buttons are now
 	list double BoxX                // and where
 	list double BoxY
-	list double BoxW
+	bool Flat                       // the view orthographic (no perspective)
 	int Hover                       // the button the mouse is on (-1: none)
 	int Rested                      // frames it's been there
 	world.panel HintBox             // the hint, beside it
@@ -319,17 +321,21 @@ object kiln_editor : world.window {
 		Header = add_panel 0, 0, width, BAR, BAR_COLOR
 		Footer = add_panel 0, height - FOOT, width, FOOT, BAR_COLOR
 		for I in BUTTONS {
-			world.panel Box = add_panel 0, 0, 10, BUTTON, BUTTON_COLOR
-			Box.set_round 5
+			world.panel Box = add_panel 0, 0, BUTTON, BUTTON, BUTTON_COLOR
+			Box.set_round 6
 			Box.set_visible false
 			Boxes.add Box
-			world.text Label = add_text "", 0, 0
-			Label.set_size 15
-			Labels.add Label
-			world.text Key = add_text "", 0, 0
-			Key.set_size 13
-			Key.set_color "#9a9aa6"
-			KeyTexts.add Key
+		}
+		for T in all_tools {
+			if !IconNames.contains(T.Name) {
+				str Png = icon_png T.Name
+				if Png != "" {
+					world.picture Icon = add_picture_of bytes.from_base64(Png), 0, 0, ICON, ICON
+					Icon.set_visible false
+					IconNames.add T.Name.copy
+					Icons.add Icon
+				}
+			}
 		}
 		Top = add_text "", 10, 0
 		Top.set_size 14
@@ -354,9 +360,39 @@ object kiln_editor : world.window {
 		hide_hint
 	}
 
+	// every tool there is, for their icons
+	list tool all_tools const {
+		list tool All = mode_tools
+		for Group in 0 to 6 {
+			list tool More = tools_in Group
+			for T in More {
+				All.add tool_of(T.Name, T.Label, T.Key, T.Hint)
+			}
+		}
+		return All
+	}
+
+	list tool tools_in int Group const {
+		if Group == 0 {
+			return file_tools
+		} else if Group == 1 {
+			return object_tools
+		} else if Group == 2 {
+			return edit_tools
+		} else if Group == 3 {
+			return bone_tools
+		} else if Group == 4 {
+			return pose_tools
+		} else if Group == 5 {
+			return shape_tools
+		}
+		return view_tools
+	}
+
 	// the buttons there are now, where they go: the modes at the top left,
 	// saving and the rest at the top right, the mode's tools down the left
-	// (and Add's shapes beside it, adding); and the words along the bottom
+	// (and Add's shapes beside it, adding), the views down the right; and
+	// the words along the bottom. A button's icon goes with it.
 	void lay_out {
 		LaidWidth = width
 		LaidHeight = height
@@ -366,55 +402,54 @@ object kiln_editor : world.window {
 		Bar.clear
 		BoxX.clear
 		BoxY.clear
-		BoxW.clear
 		double X = 6
 		double Y = (BAR - BUTTON) / 2
 		for T in mode_tools {
-			int I = button_for T
-			put I, X, Y, natural_width(I)
-			X += BoxW[I] + GAP
+			put button_for(T), X, Y
+			X += BUTTON + GAP
 		}
-		X = width - 6
+		X = width - 6 - BUTTON
 		list tool Files = file_tools
 		for J in Files.length {
-			int I = button_for Files[Files.length - 1 - J]
-			double W = natural_width I
-			X -= W
-			put I, X, Y, W
-			X -= GAP
+			put button_for(Files[Files.length - 1 - J]), X, Y
+			X -= BUTTON + GAP
 		}
-		// (down the left, as wide as the widest needs)
 		Y = BAR + 8
 		double AddY = Y
-		int First = (int)Bar.length
-		double Wide = COLUMN
 		for T in mode_column {
-			int I = button_for T
-			if natural_width(I) > Wide {
-				Wide = natural_width I
-			}
-		}
-		for I in First to Bar.length - 1 {
-			if Bar[I].Name == "add" {
+			if T.Name == "add" {
 				AddY = Y
 			}
-			put (int)I, 6, Y, Wide
+			put button_for(T), 6, Y
 			Y += BUTTON + GAP
 		}
 		if Adding {
-			Y = AddY
+			X = 6 + BUTTON + GAP * 2
 			for T in shape_tools {
-				int I = button_for T
-				put I, Wide + 14, Y, 130
-				Y += BUTTON + GAP
+				put button_for(T), X, AddY
+				X += BUTTON + GAP
 			}
+		}
+		Y = BAR + 8
+		for T in view_tools {
+			put button_for(T), width - 6 - BUTTON, Y
+			Y += BUTTON + GAP
 		}
 		int Spare = (int)Bar.length
 		while Spare < BUTTONS {
 			Boxes[Spare].set_visible false
-			Labels[Spare].set_text ""
-			KeyTexts[Spare].set_text ""
 			Spare++
+		}
+		for I in Icons.length {
+			bool Used = false
+			for T in Bar {
+				if T.Name == IconNames[I] {
+					Used = true
+				}
+			}
+			if !Used {
+				Icons[I].set_visible false
+			}
 		}
 		for I in Bar.length {
 			paint (int)I
@@ -458,38 +493,27 @@ object kiln_editor : world.window {
 
 	// the next button, showing this tool
 	int button_for const tool &T {
-		int I = (int)Bar.length
 		Bar.add tool_of(T.Name, T.Label, T.Key, T.Hint)
-		Labels[I].set_text T.Label
-		KeyTexts[I].set_text T.Key
 		BoxX.add 0
 		BoxY.add 0
-		BoxW.add 0
-		return I
+		return (int)Bar.length - 1
 	}
 
-	// as wide as its words need
-	double natural_width int I const {
-		double W = Labels[I].width + 24
-		if KeyTexts[I].text != "" {
-			W += KeyTexts[I].width + 12
-		}
-		return W
-	}
-
-	void put int I, double X, double Y, double W {
+	// a button there, and its icon in its middle
+	void put int I, double X, double Y {
 		BoxX[I] = X
 		BoxY[I] = Y
-		BoxW[I] = W
 		Boxes[I].move_to X, Y
-		Boxes[I].set_size W, BUTTON
 		Boxes[I].set_visible true
-		Labels[I].move_to X + 12, Y + (BUTTON - Labels[I].height) / 2
-		KeyTexts[I].move_to X + W - 12 - KeyTexts[I].width, Y + (BUTTON - KeyTexts[I].height) / 2
+		int N = (int)IconNames.find(Bar[I].Name)
+		if N >= 0 {
+			Icons[N].move_to X + (BUTTON - ICON) / 2, Y + (BUTTON - ICON) / 2
+			Icons[N].set_visible true
+		}
 	}
 
 	// its color: on (the mode, or the tool, that's on), the mouse on it, or
-	// neither; its words dimmer while something's following the mouse
+	// neither; its icon dimmer while something's following the mouse
 	void paint int I {
 		str Color = BUTTON_COLOR.copy
 		if is_on Bar[I].Name {
@@ -498,10 +522,13 @@ object kiln_editor : world.window {
 			Color = HOVER_COLOR.copy
 		}
 		Boxes[I].set_color Color
-		if Doing != "" {
-			Labels[I].set_color "#8a8a94"
-		} else {
-			Labels[I].set_color "#ececf0"
+		int N = (int)IconNames.find(Bar[I].Name)
+		if N >= 0 {
+			if Doing != "" {
+				Icons[N].set_color "#ffffff70"
+			} else {
+				Icons[N].set_color "white"
+			}
 		}
 	}
 
@@ -514,6 +541,8 @@ object kiln_editor : world.window {
 			return Playing
 		} else if Name == "add" {
 			return Adding
+		} else if Name == "view_flat" {
+			return Flat
 		}
 		return false
 	}
@@ -523,7 +552,7 @@ object kiln_editor : world.window {
 		double X = mouse_x
 		double Y = mouse_y
 		for I in Bar.length {
-			if X >= BoxX[I] && X < BoxX[I] + BoxW[I] && Y >= BoxY[I] && Y < BoxY[I] + BUTTON {
+			if X >= BoxX[I] && X < BoxX[I] + BUTTON && Y >= BoxY[I] && Y < BoxY[I] + BUTTON {
 				return (int)I
 			}
 		}
@@ -577,11 +606,14 @@ object kiln_editor : world.window {
 		}
 		W += 24
 		double H = HintTitle.height + 8 + HintText.height + 20
-		double X = BoxX[I] + BoxW[I] + 8
+		// (beside it: to the right, or the left at the right; below, at the top)
+		double X = BoxX[I] + BUTTON + 8
 		double Y = BoxY[I]
 		if BoxY[I] < BAR {
 			X = BoxX[I]
 			Y = BAR + 6
+		} else if BoxX[I] > width / 2 {
+			X = BoxX[I] - 8 - W
 		}
 		if X + W > width - 6 {
 			X = width - 6 - W
@@ -643,10 +675,9 @@ object kiln_editor : world.window {
 			next_color
 		} else if Name == "skin" {
 			skin_current
-		} else if Name == "home" {
-			LookX = 0
-			LookY = 0
-			LookZ = 0
+		} else if Name.starts_with "view_" {
+			str Way = Name[5 to Name.length - 1]
+			view Way
 		} else if Name == "points" {
 			choose_by "point"
 		} else if Name == "edges" {
@@ -787,10 +818,10 @@ object kiln_editor : world.window {
 		} else if key_hold("down") && !key_hold("shift") {
 			Pitch -= 1
 		}
-		if Pitch > 89 {
-			Pitch = 89
-		} else if Pitch < -89 {
-			Pitch = -89
+		if Pitch > 89.9 {
+			Pitch = 89.9
+		} else if Pitch < -89.9 {
+			Pitch = -89.9
 		}
 		if mouse_wheel != 0 {
 			Away *= pow 0.88, mouse_wheel
@@ -804,10 +835,127 @@ object kiln_editor : world.window {
 	}
 
 	void place_camera {
+		if Flat {
+			// (orthographic: as much seen as the perspective would see at
+			// the middle, 60 degrees top to bottom, Away from it)
+			set_orthographic 2 * Away * tan(30 * HALF_TURN / 180)
+		} else {
+			set_orthographic 0
+		}
 		double A = Yaw * HALF_TURN / 180
 		double Up = Pitch * HALF_TURN / 180
 		move_camera_to LookX + Away * cos(Up) * sin(A), LookY + Away * sin(Up), LookZ + Away * cos(Up) * cos(A)
 		point_camera_at LookX, LookY, LookZ
+	}
+
+	// ---- views
+
+	// the view from a side, or all of it, or with perspective or without:
+	// "top", "bottom"; "north" (from -z, the way models face: their front),
+	// "south", "east" (+x), "west"; "all"; "flat"
+	void view const str &Way {
+		if Way == "top" {
+			Yaw = 0
+			Pitch = 89.9
+		} else if Way == "bottom" {
+			Yaw = 0
+			Pitch = -89.9
+		} else if Way == "north" {
+			Yaw = 180
+			Pitch = 0
+		} else if Way == "south" {
+			Yaw = 0
+			Pitch = 0
+		} else if Way == "east" {
+			Yaw = 90
+			Pitch = 0
+		} else if Way == "west" {
+			Yaw = -90
+			Pitch = 0
+		} else if Way == "flat" {
+			Flat = !Flat
+		} else if Way == "all" {
+			view_all
+		}
+		place_camera
+		show_words
+	}
+
+	// everything in the scene, in the middle of the view, as near as it
+	// can be and all be seen (none: the view as it was to begin with)
+	void view_all {
+		bool Any = false
+		point3 Lo
+		point3 Hi
+		for P in S.Parts {
+			for C in P.Points {
+				point3 W = {C.X + P.AtX, C.Y + P.AtY, C.Z + P.AtZ}
+				if !Any {
+					Lo = W
+					Hi = W
+					Any = true
+				}
+				Lo = point3{lesser(Lo.X, W.X), lesser(Lo.Y, W.Y), lesser(Lo.Z, W.Z)}
+				Hi = point3{greater(Hi.X, W.X), greater(Hi.Y, W.Y), greater(Hi.Z, W.Z)}
+			}
+		}
+		if !Any {
+			LookX = 0
+			LookY = 0
+			LookZ = 0
+			Yaw = 35
+			Pitch = 28
+			Away = 7
+			return
+		}
+		LookX = (Lo.X + Hi.X) / 2
+		LookY = (Lo.Y + Hi.Y) / 2
+		LookZ = (Lo.Z + Hi.Z) / 2
+		double Dx = Hi.X - Lo.X
+		double Dy = Hi.Y - Lo.Y
+		double Dz = Hi.Z - Lo.Z
+		double Radius = sqrt(Dx * Dx + Dy * Dy + Dz * Dz) / 2
+		Away = greater Radius / sin(25 * HALF_TURN / 180), 1.5     // (all of it inside 50 degrees of the 60)
+	}
+
+	double lesser double A, double B const {
+		if A < B {
+			return A
+		}
+		return B
+	}
+
+	double greater double A, double B const {
+		if A > B {
+			return A
+		}
+		return B
+	}
+
+	// the views' keys, as Blender's are: the number pad's 7, 1 and 3 from
+	// the top, north and east (with Ctrl, the other side), 5 with
+	// perspective or without, and Home all of it. True if one was pressed
+	bool view_keys bool Ctrl {
+		if key_press("keypad 7") && Ctrl {
+			view "bottom"
+		} else if key_press "keypad 7" {
+			view "top"
+		} else if key_press("keypad 1") && Ctrl {
+			view "south"
+		} else if key_press "keypad 1" {
+			view "north"
+		} else if key_press("keypad 3") && Ctrl {
+			view "west"
+		} else if key_press "keypad 3" {
+			view "east"
+		} else if key_press "keypad 5" {
+			view "flat"
+		} else if key_press "home" {
+			view "all"
+		} else {
+			return false
+		}
+		return true
 	}
 
 	// ---- keys, when nothing's following the mouse
@@ -828,6 +976,8 @@ object kiln_editor : world.window {
 			act "undo"
 		} else if key_press "f5" {
 			act "script"
+		} else if view_keys Ctrl {
+			return
 		} else if Mode == "bones" {
 			bone_keys
 		} else if Mode == "pose" {
@@ -854,8 +1004,6 @@ object kiln_editor : world.window {
 			act "delete"
 		} else if key_press "c" {
 			act "color"
-		} else if key_press "home" {
-			act "home"
 		} else if Mode == "edit" {
 			edit_keys
 		}
@@ -1661,6 +1809,9 @@ object kiln_editor : world.window {
 			if Current >= S.Parts.length {
 				Current = (int)S.Parts.length - 1
 			}
+			if Bone >= S.Bones.length {
+				Bone = -1               // (it was added since: it isn't there now)
+			}
 			Points.clear
 			Faces.clear
 			say_done "undone"
@@ -1704,6 +1855,7 @@ object kiln_editor : world.window {
 			S.Parts.add P.copy
 		}
 		Current = -1
+		Bone = -1
 		Mode = "object"
 		Points.clear
 		Faces.clear

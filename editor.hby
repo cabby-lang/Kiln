@@ -36,6 +36,8 @@ const double SNAP_SHOWN = 170        // pixels: how near, for it to be shown as 
 const int SNAP_DOTS = 80             // dots made, to show them
 const double SNAP_STEP = 0.1         // metres: a move snaps to these, with nothing near to snap to
 const double TURN_STEP = 5           // degrees: a turn snaps to these
+const int ROWS = 12                  // the file box's lines of names
+const double ROW = 26                // a line's height
 const str BAR_COLOR = "#1e1e21f0"
 const str BUTTON_COLOR = "#2e2e33f0"
 const str HOVER_COLOR = "#4a4a54f8"
@@ -92,7 +94,34 @@ object kiln_editor : world.window {
 	list world.shape PhotoShapes    // and each, drawn
 	photo WasPhoto                  // a photo as it was before it followed the mouse
 	bool SeeThrough                 // the parts drawn see-through, to see a photo behind them
-	str Asking                      // what a file box is asking: "save" (where), "photo" (which)
+	str Asking                      // what the file box is asking: "save" (where), "photo" (which)
+	bool Boxing                     // the file box is open (drawn in the window: not a window of its own)
+	str BoxFolder                   // the folder it shows (a full path, "/" on its end)
+	str BoxName                     // the name typed
+	bool BoxFresh                   // the name as it began: typing starts it again
+	bool BoxSure                    // asked whether to save over a file that's there, and Enter again says yes
+	list str BoxNames               // what's in the folder: folders first (each with "/" on its end), then files
+	int BoxFirst                    // the first shown (scrolled)
+	world.panel BoxShade            // the box's parts: over the whole window, dimming it
+	world.panel BoxBack
+	world.text BoxTitle
+	world.text BoxWhere
+	world.panel BoxUp
+	world.picture BoxUpIcon
+	list world.panel RowBacks
+	list world.text RowNames
+	list world.picture RowFolders
+	list world.picture RowFiles
+	world.panel NameBack
+	world.text NameText
+	world.text BoxSays
+	world.panel CancelBack
+	world.text CancelText
+	world.panel OkBack
+	world.text OkText
+	double FileX                    // where the box is, laid out
+	double FileY
+	double FileWidth
 	int Hover                       // the button the mouse is on (-1: none)
 	int Rested                      // frames it's been there
 	world.panel HintBox             // the hint, beside it
@@ -124,6 +153,8 @@ object kiln_editor : world.window {
 		Away = 7
 		add_floor
 		make_toolbars
+		on_text box_typed
+		on_key box_key
 		load_kiln
 		show_all
 		on_frame step
@@ -402,6 +433,7 @@ object kiln_editor : world.window {
 		HintText.set_color "#c4c4cc"
 		Hover = -1
 		hide_hint
+		make_file_box
 	}
 
 	// every tool there is, for their icons
@@ -832,16 +864,9 @@ object kiln_editor : world.window {
 
 	void step {
 		hover
-		if file_answered {
-			if Asking == "photo" {
-				add_photo chosen_file
-			} else {
-				saved_as chosen_file
-			}
-			Asking = ""
-		}
-		if asking_file {
-			return                      // (waiting for where to save)
+		if Boxing {
+			box_step
+			return                      // (the file box, and nothing else, till it's answered)
 		}
 		look_round
 		if Playing {
@@ -934,6 +959,365 @@ object kiln_editor : world.window {
 			return "scale"
 		}
 		return Name.copy
+	}
+
+	// ---- the file box: where to save, or which picture, drawn in Kiln's
+	// own window, over everything (a dialog of the desktop's is a window
+	// of its own, which a tiling window manager, as Sway is, tiles)
+
+	void make_file_box {
+		BoxShade = add_panel 0, 0, 10, 10, "#000000a0"
+		BoxBack = add_panel 0, 0, 10, 10, "#1e1e21fa"
+		BoxBack.set_round 10
+		BoxTitle = add_text "", 0, 0
+		BoxTitle.set_size 17
+		BoxWhere = add_text "", 0, 0
+		BoxWhere.set_size 13
+		BoxWhere.set_color "#a8a8b4"
+		BoxUp = add_panel 0, 0, 30, 26, BUTTON_COLOR
+		BoxUp.set_round 5
+		BoxUpIcon = add_picture_of bytes.from_base64(icon_png("up")), 0, 0, 18, 18
+		for I in ROWS {
+			world.panel Back = add_panel 0, 0, 10, ROW - 2, "#2a2a2f"
+			Back.set_round 4
+			RowBacks.add Back
+			world.picture Folder = add_picture_of bytes.from_base64(icon_png("folder")), 0, 0, 18, 18
+			RowFolders.add Folder
+			world.picture File = add_picture_of bytes.from_base64(icon_png("file")), 0, 0, 18, 18
+			RowFiles.add File
+			world.text Name = add_text "", 0, 0
+			Name.set_size 14
+			RowNames.add Name
+		}
+		NameBack = add_panel 0, 0, 10, 30, "#111114"
+		NameBack.set_round 5
+		NameText = add_text "", 0, 0
+		NameText.set_size 15
+		BoxSays = add_text "", 0, 0
+		BoxSays.set_size 13
+		BoxSays.set_color "#f2c14e"
+		CancelBack = add_panel 0, 0, 90, 30, BUTTON_COLOR
+		CancelBack.set_round 6
+		CancelText = add_text "Cancel", 0, 0
+		CancelText.set_size 15
+		OkBack = add_panel 0, 0, 90, 30, ON_COLOR
+		OkBack.set_round 6
+		OkText = add_text "", 0, 0
+		OkText.set_size 15
+		show_box false
+	}
+
+	// the box, open: where to save the model ("save"), or which picture to
+	// use as the photo from this view ("photo")
+	void open_box const str &Kind {
+		Asking = Kind.copy
+		Boxing = true
+		BoxSure = false
+		BoxFresh = true
+		str Start = directories.current + "/"
+		str Name = "untitled.glb"
+		if Named {
+			str Full = Path.copy
+			if !Full.starts_with "/" {
+				Full = directories.current + "/" + Full
+			}
+			Start = folder_of_path Full
+			Name = Full[Start.length to Full.length - 1]
+		}
+		if Kind == "photo" {
+			Name = ""
+		}
+		BoxName = Name.copy
+		go_to_folder Start
+		hide_hint
+		show_box true
+	}
+
+	// a folder, shown: what's in it, folders first, then the files of the
+	// kind asked for; hidden ones (".name") left out
+	void go_to_folder const str &Folder {
+		BoxFolder = Folder.copy
+		if !BoxFolder.ends_with "/" {
+			BoxFolder += "/"
+		}
+		BoxNames.clear
+		BoxFirst = 0
+		directory D = directories.open BoxFolder
+		list str Files
+		for Name in D.names {
+			if Name.starts_with "." {
+				continue
+			} else if D.is_directory Name {
+				BoxNames.add Name + "/"
+			} else if wanted_file Name {
+				Files.add Name.copy
+			}
+		}
+		for Name in Files {
+			BoxNames.add Name.copy
+		}
+		lay_out_box
+	}
+
+	// a file of the kind the box is for: a .glb, or a picture
+	bool wanted_file const str &Name const {
+		str Low = Name.lower
+		if Asking == "save" {
+			return Low.ends_with ".glb"
+		}
+		return Low.ends_with(".png") || Low.ends_with(".jpg") || Low.ends_with(".jpeg") || Low.ends_with(".bmp") || Low.ends_with(".gif")
+	}
+
+	// the folder above
+	void go_up {
+		str Folder = BoxFolder[0 to BoxFolder.length - 2]
+		long Slash = Folder.length - 1
+		while Slash > 0 && Folder[Slash] != '/' {
+			Slash--
+		}
+		str Above = Folder[0 to Slash]
+		go_to_folder Above
+	}
+
+	void show_box bool On {
+		BoxShade.set_visible On
+		BoxBack.set_visible On
+		BoxTitle.set_visible On
+		BoxWhere.set_visible On
+		BoxUp.set_visible On
+		BoxUpIcon.set_visible On
+		NameBack.set_visible On
+		NameText.set_visible On
+		BoxSays.set_visible On
+		CancelBack.set_visible On
+		CancelText.set_visible On
+		OkBack.set_visible On
+		OkText.set_visible On
+		for I in ROWS {
+			RowBacks[I].set_visible false
+			RowNames[I].set_visible false
+			RowFolders[I].set_visible false
+			RowFiles[I].set_visible false
+		}
+		if On {
+			lay_out_box
+		}
+	}
+
+	// where everything in the box goes, and what it says
+	void lay_out_box {
+		double W = lesser 560, width - 40
+		double H = 112 + ROWS * ROW + 50
+		FileWidth = W
+		FileX = (width - W) / 2
+		FileY = greater((height - H) / 2, 10)
+		BoxShade.move_to 0, 0
+		BoxShade.set_size width, height
+		BoxBack.move_to FileX, FileY
+		BoxBack.set_size W, H
+		if Asking == "save" {
+			BoxTitle.set_text "Save the model"
+			OkText.set_text "Save"
+		} else {
+			BoxTitle.set_text "A photo, from the " + photo_view
+			OkText.set_text "Open"
+		}
+		BoxTitle.move_to FileX + 16, FileY + 14
+		BoxUp.move_to FileX + 16, FileY + 44
+		BoxUpIcon.move_to FileX + 22, FileY + 48
+		BoxWhere.set_text BoxFolder
+		BoxWhere.move_to FileX + 56, FileY + 44 + (26 - BoxWhere.height) / 2
+		double Top = FileY + 78
+		for I in ROWS {
+			int N = BoxFirst + (int)I
+			bool Here = N < BoxNames.length
+			RowBacks[I].set_visible Here
+			RowNames[I].set_visible Here
+			RowFolders[I].set_visible Here && BoxNames[N].ends_with("/")
+			RowFiles[I].set_visible Here && !BoxNames[N].ends_with("/")
+			if Here {
+				double Y = Top + I * ROW
+				RowBacks[I].move_to FileX + 16, Y
+				RowBacks[I].set_size W - 32, ROW - 2
+				str Shown = BoxNames[N].copy
+				if Shown.ends_with "/" {
+					Shown = Shown[0 to Shown.length - 2]
+				}
+				RowNames[I].set_text Shown
+				RowNames[I].move_to FileX + 50, Y + (ROW - 2 - RowNames[I].height) / 2
+				RowFolders[I].move_to FileX + 24, Y + 3
+				RowFiles[I].move_to FileX + 24, Y + 3
+				str Color = "#2a2a2f"
+				if row_at_mouse == (int)I {
+					Color = HOVER_COLOR.copy
+				} else if BoxNames[N] == BoxName {
+					Color = ON_COLOR.copy
+				}
+				RowBacks[I].set_color Color
+			}
+		}
+		double Bottom = Top + ROWS * ROW + 8
+		NameBack.move_to FileX + 16, Bottom
+		NameBack.set_size W - 32 - 2 * 98, 30
+		NameText.set_text BoxName + "|"
+		NameText.move_to FileX + 26, Bottom + (30 - NameText.height) / 2
+		CancelBack.move_to FileX + W - 16 - 188, Bottom
+		CancelText.move_to FileX + W - 16 - 188 + (90 - CancelText.width) / 2, Bottom + (30 - CancelText.height) / 2
+		OkBack.move_to FileX + W - 16 - 90, Bottom
+		OkText.move_to FileX + W - 16 - 90 + (90 - OkText.width) / 2, Bottom + (30 - OkText.height) / 2
+		BoxSays.move_to FileX + 16, Bottom + 38
+	}
+
+	// the line of names the mouse is on (-1: none)
+	int row_at_mouse const {
+		double Top = FileY + 78
+		if mouse_x < FileX + 16 || mouse_x > FileX + FileWidth - 16 || mouse_y < Top {
+			return -1
+		}
+		int I = (int)((mouse_y - Top) / ROW)
+		if I >= ROWS || BoxFirst + I >= BoxNames.length {
+			return -1
+		}
+		return I
+	}
+
+	bool mouse_in double X, double Y, double W, double H const {
+		return mouse_x >= X && mouse_x < X + W && mouse_y >= Y && mouse_y < Y + H
+	}
+
+	// each frame, with the box open: the wheel scrolls; a click on a folder
+	// goes into it, on a file chooses it, on Up goes up, on Cancel or Save
+	// does that; Enter and Escape as Save and Cancel
+	void box_step {
+		if width != LaidWidth || height != LaidHeight {
+			lay_out
+		}
+		if mouse_wheel != 0 {
+			BoxFirst -= (int)(mouse_wheel * 3)
+			if BoxFirst > BoxNames.length - ROWS {
+				BoxFirst = (int)BoxNames.length - ROWS
+			}
+			if BoxFirst < 0 {
+				BoxFirst = 0
+			}
+		}
+		double Bottom = FileY + 78 + ROWS * ROW + 8
+		if key_press "escape" {
+			box_done ""
+			return
+		} else if key_press "enter" {
+			box_ok
+			return
+		} else if key_press "mouse left" {
+			int Row = row_at_mouse
+			if Row >= 0 {
+				str Name = BoxNames[BoxFirst + Row].copy
+				if Name.ends_with "/" {
+					go_to_folder BoxFolder + Name
+				} else if Asking == "photo" {
+					box_done BoxFolder + Name
+					return
+				} else {
+					BoxName = Name.copy
+					BoxFresh = false
+					BoxSure = false
+				}
+			} else if mouse_in FileX + 16, FileY + 44, 30, 26 {
+				go_up
+			} else if mouse_in FileX + FileWidth - 16 - 188, Bottom, 90, 30 {
+				box_done ""
+				return
+			} else if mouse_in FileX + FileWidth - 16 - 90, Bottom, 90, 30 {
+				box_ok
+				return
+			}
+		}
+		lay_out_box
+	}
+
+	// Save (or Open): the name typed, in the folder shown (a name with a
+	// "/" in it goes from there; one starting with "/" is a full path).
+	// Saving over a file that's there is asked first.
+	void box_ok {
+		if BoxName == "" {
+			BoxSays.set_text "type a name first"
+			return
+		}
+		str Chosen = BoxFolder + BoxName
+		if BoxName.starts_with "/" {
+			Chosen = BoxName.copy
+		}
+		if Asking == "save" {
+			if !Chosen.ends_with ".glb" {
+				Chosen += ".glb"
+			}
+			if files.exists(Chosen) && !BoxSure {
+				BoxSure = true
+				BoxSays.set_text "There's a model called that already. Save again (or Enter) to save over it."
+				return
+			}
+		} else if !files.exists Chosen {
+			BoxSays.set_text "there's no picture called that here"
+			return
+		}
+		box_done Chosen
+	}
+
+	// the box closed: Chosen is the path ("": cancelled); a path in the
+	// folder Kiln began in is kept from there ("tests/house.glb")
+	void box_done const str &Chosen {
+		Boxing = false
+		show_box false
+		BoxSays.set_text ""
+		str Path2 = Chosen.copy
+		str Here = directories.current + "/"
+		if Path2.starts_with Here {
+			Path2 = Path2[Here.length to Path2.length - 1]
+		}
+		if Asking == "photo" {
+			add_photo Path2
+		} else {
+			saved_as Path2
+		}
+		Asking = ""
+	}
+
+	// typed, with the box open: onto the name (the name it began with,
+	// typing starts again)
+	void box_typed {
+		if !Boxing {
+			return
+		}
+		if BoxFresh {
+			BoxName = ""
+			BoxFresh = false
+		}
+		BoxName += typed
+		BoxSure = false
+		BoxSays.set_text ""
+		lay_out_box
+	}
+
+	// Backspace, with the box open (held, it goes on): the last letter
+	// gone (all of it, if it's more than a byte)
+	void box_key {
+		if !Boxing || self.key != "backspace" {
+			return
+		}
+		BoxFresh = false
+		if BoxName.length > 0 {
+			long End = BoxName.length - 1
+			while End > 0 && ((int)BoxName[End] & 0xc0) == 0x80 {
+				End--                   // (back to where the letter starts)
+			}
+			if End == 0 {
+				BoxName = ""
+			} else {
+				BoxName = BoxName[0 to End - 1]
+			}
+		}
+		BoxSure = false
+		lay_out_box
 	}
 
 	// ---- reference photos
@@ -1046,8 +1430,7 @@ object kiln_editor : world.window {
 			return
 		}
 		if Name == "photo_add" {
-			Asking = "photo"
-			ask_open_file "", "Pictures", "png;jpg;jpeg;bmp;gif"
+			open_box "photo"
 			say_done "which picture, from the " + View + "?"
 			return
 		}
@@ -2446,8 +2829,7 @@ object kiln_editor : world.window {
 		if !Suggested.starts_with "/" {
 			Suggested = directories.current + "/" + Suggested
 		}
-		Asking = "save"
-		ask_save_file Suggested, "3D models (.glb)", "glb"
+		open_box "save"
 		say_done "where should it be saved?"
 	}
 

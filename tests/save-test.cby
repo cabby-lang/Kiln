@@ -13,6 +13,7 @@
 //> where should it be saved?
 //> not saved
 //> where should it be saved?
+//> There's a model called that already. Save again (or Enter) to save over it.
 //> saved tests/saved-model.glb
 //> cube: 20 corners, 6 faces of 8 corners, 24 edges
 // script: frames 2; hold shift; tap a; release shift; frames 1; tap 1; frames 2; tap tab; frames 1; tap a; frames 1; tap w; frames 2; tap tab; frames 1; hold ctrl; tap s; release ctrl; frames 2; type tests/saved-model; frames 1; tap enter; frames 2; hold ctrl; tap s; release ctrl; frames 2; hold ctrl; hold shift; tap s; release shift; release ctrl; frames 2; tap escape; frames 2; hold ctrl; hold shift; tap s; release shift; release ctrl; frames 2; type saved-model; frames 1; tap enter; frames 2; tap enter; frames 2; close

@@ -29,7 +29,7 @@ const double FOOT = 28               // the bottom's
 const double BUTTON = 34             // a button, square
 const double ICON = 22               // its icon
 const double GAP = 4                 // between buttons
-const int BUTTONS = 40               // buttons made, for whatever's shown
+const int BUTTONS = 64               // buttons made, for whatever's shown (no more are shown)
 const int HINT_AFTER = 24            // frames the mouse rests on a button before its hint
 const double SNAP_NEAR = 18          // pixels: how near the mouse a place is, for a move to snap to it
 const double SNAP_SHOWN = 170        // pixels: how near, for it to be shown as one it could
@@ -98,7 +98,16 @@ object kiln_editor : world.window {
 	bool Boxing                     // the file box is open (drawn in the window: not a window of its own)
 	str BoxFolder                   // the folder it shows (a full path, "/" on its end)
 	str BoxName                     // the name typed
-	bool BoxFresh                   // the name as it began: typing starts it again
+	int Cursor                      // where in the name typing goes (a byte, from 0)
+	int Mark                        // the other end of what's chosen of the name (Cursor: nothing)
+	bool Marking                    // the mouse dragging across the name, choosing
+	str Repeating                   // a key held in the box (Backspace, Delete, the arrows), going on
+	int RepeatAt                    // the frame it goes again
+	int BoxFrames                   // frames the box has been open
+	world.panel NameChosen          // what's chosen of the name, behind it
+	world.panel Caret               // where typing goes
+	world.text Measure              // (not shown: how wide part of the name is)
+	long SavedAt                    // how many changes there were (S.Changes) when it was last saved or opened
 	bool BoxSure                    // asked whether to save over a file that's there, and Enter again says yes
 	list str BoxNames               // what's in the folder: folders first (each with "/" on its end), then files
 	int BoxFirst                    // the first shown (scrolled)
@@ -155,7 +164,6 @@ object kiln_editor : world.window {
 		add_floor
 		make_toolbars
 		on_text box_typed
-		on_key box_key
 		load_kiln
 		show_all
 		on_frame step
@@ -574,6 +582,9 @@ object kiln_editor : world.window {
 
 	// the next button, showing this tool
 	int button_for const tool &T {
+		if Bar.length >= BUTTONS {
+			return -1                   // (more than were made: not shown)
+		}
 		Bar.add tool_of(T.Name, T.Label, T.Key, T.Hint)
 		BoxX.add 0
 		BoxY.add 0
@@ -582,6 +593,9 @@ object kiln_editor : world.window {
 
 	// a button there, and its icon in its middle
 	void put int I, double X, double Y {
+		if I < 0 {
+			return
+		}
 		BoxX[I] = X
 		BoxY[I] = Y
 		Boxes[I].move_to X, Y
@@ -745,6 +759,8 @@ object kiln_editor : world.window {
 			save
 		} else if Name == "save_as" {
 			ask_where
+		} else if Name == "open" {
+			ask_open
 		} else if Name == "subdivide" {
 			subdivide
 		} else if Name == "script" {
@@ -1000,9 +1016,10 @@ object kiln_editor : world.window {
 		return Name.copy
 	}
 
-	// ---- the file box: where to save, or which picture, drawn in Kiln's
-	// own window, over everything (a dialog of the desktop's is a window
-	// of its own, which a tiling window manager, as Sway is, tiles)
+	// ---- the file box: where to save, which model to open, or which
+	// picture, drawn in Kiln's own window, over everything (a dialog of the
+	// desktop's is a window of its own, which a tiling window manager, as
+	// Sway is, tiles)
 
 	void make_file_box {
 		BoxShade = add_panel 0, 0, 10, 10, "#000000a0"
@@ -1030,8 +1047,13 @@ object kiln_editor : world.window {
 		}
 		NameBack = add_panel 0, 0, 10, 30, "#111114"
 		NameBack.set_round 5
+		NameChosen = add_panel 0, 0, 10, 20, "#4772b3c0"
 		NameText = add_text "", 0, 0
 		NameText.set_size 15
+		Caret = add_panel 0, 0, 2, 18, "#ececf0"
+		Measure = add_text "", 0, 0
+		Measure.set_size 15
+		Measure.set_visible false
 		BoxSays = add_text "", 0, 0
 		BoxSays.set_size 13
 		BoxSays.set_color "#f2c14e"
@@ -1046,13 +1068,16 @@ object kiln_editor : world.window {
 		show_box false
 	}
 
-	// the box, open: where to save the model ("save"), or which picture to
-	// use as the photo from this view ("photo")
+	// the box, open: where to save the model ("save"), which model to open
+	// ("open"), or which picture to use as the photo from this view
+	// ("photo"). The name starts all chosen: typing replaces it.
 	void open_box const str &Kind {
 		Asking = Kind.copy
 		Boxing = true
 		BoxSure = false
-		BoxFresh = true
+		BoxFrames = 0
+		Repeating = ""
+		Marking = false
 		str Start = directories.current + "/"
 		str Name = "untitled.glb"
 		if Named {
@@ -1063,13 +1088,21 @@ object kiln_editor : world.window {
 			Start = folder_of_path Full
 			Name = Full[Start.length to Full.length - 1]
 		}
-		if Kind == "photo" {
+		if Kind != "save" {
 			Name = ""
 		}
-		BoxName = Name.copy
+		set_name Name
+		Mark = 0
 		go_to_folder Start
 		hide_hint
 		show_box true
+	}
+
+	// the name, Cursor at its end, nothing chosen
+	void set_name const str &Name {
+		BoxName = Name.copy
+		Cursor = (int)BoxName.length
+		Mark = Cursor
 	}
 
 	// a folder, shown: what's in it, folders first, then the files of the
@@ -1101,7 +1134,7 @@ object kiln_editor : world.window {
 	// a file of the kind the box is for: a .glb, or a picture
 	bool wanted_file const str &Name const {
 		str Low = Name.lower
-		if Asking == "save" {
+		if Asking != "photo" {
 			return Low.ends_with ".glb"
 		}
 		return Low.ends_with(".png") || Low.ends_with(".jpg") || Low.ends_with(".jpeg") || Low.ends_with(".bmp") || Low.ends_with(".gif")
@@ -1127,6 +1160,8 @@ object kiln_editor : world.window {
 		BoxUpIcon.set_visible On
 		NameBack.set_visible On
 		NameText.set_visible On
+		NameChosen.set_visible false
+		Caret.set_visible On
 		BoxSays.set_visible On
 		CancelBack.set_visible On
 		CancelText.set_visible On
@@ -1143,6 +1178,29 @@ object kiln_editor : world.window {
 		}
 	}
 
+	// how wide the name is, up to byte At, as it's written
+	double name_width int At {
+		if At <= 0 {
+			return 0
+		}
+		str Part = BoxName[0 to At - 1]
+		Measure.set_text Part
+		return Measure.width
+	}
+
+	// where the name's field starts, and how wide it is
+	double field_x const {
+		return FileX + 16
+	}
+
+	double field_y const {
+		return FileY + 78 + ROWS * ROW + 8
+	}
+
+	double field_width const {
+		return FileWidth - 32 - 2 * 98
+	}
+
 	// where everything in the box goes, and what it says
 	void lay_out_box {
 		double W = lesser 560, width - 40
@@ -1157,6 +1215,9 @@ object kiln_editor : world.window {
 		if Asking == "save" {
 			BoxTitle.set_text "Save the model"
 			OkText.set_text "Save"
+		} else if Asking == "open" {
+			BoxTitle.set_text "Open a model"
+			OkText.set_text "Open"
 		} else {
 			BoxTitle.set_text "A photo, from the " + photo_view
 			OkText.set_text "Open"
@@ -1195,16 +1256,44 @@ object kiln_editor : world.window {
 				RowBacks[I].set_color Color
 			}
 		}
-		double Bottom = Top + ROWS * ROW + 8
-		NameBack.move_to FileX + 16, Bottom
-		NameBack.set_size W - 32 - 2 * 98, 30
-		NameText.set_text BoxName + "|"
-		NameText.move_to FileX + 26, Bottom + (30 - NameText.height) / 2
-		CancelBack.move_to FileX + W - 16 - 188, Bottom
-		CancelText.move_to FileX + W - 16 - 188 + (90 - CancelText.width) / 2, Bottom + (30 - CancelText.height) / 2
-		OkBack.move_to FileX + W - 16 - 90, Bottom
-		OkText.move_to FileX + W - 16 - 90 + (90 - OkText.width) / 2, Bottom + (30 - OkText.height) / 2
-		BoxSays.move_to FileX + 16, Bottom + 38
+		double Fy = field_y
+		NameBack.move_to field_x, Fy
+		NameBack.set_size field_width, 30
+		NameText.set_text BoxName
+		double Tx = field_x + 10
+		double Ty = Fy + (30 - NameText.height) / 2
+		NameText.move_to Tx, Ty
+		double CaretX = Tx + name_width(Cursor)
+		Caret.move_to CaretX, Fy + 6
+		Caret.set_visible (BoxFrames / 30) % 2 == 0 || Mark != Cursor   // (blinking)
+		if Mark != Cursor {
+			double A = Tx + name_width(lesser_int(Mark, Cursor))
+			double B = Tx + name_width(greater_int(Mark, Cursor))
+			NameChosen.move_to A, Fy + 5
+			NameChosen.set_size B - A, 20
+			NameChosen.set_visible true
+		} else {
+			NameChosen.set_visible false
+		}
+		CancelBack.move_to FileX + W - 16 - 188, Fy
+		CancelText.move_to FileX + W - 16 - 188 + (90 - CancelText.width) / 2, Fy + (30 - CancelText.height) / 2
+		OkBack.move_to FileX + W - 16 - 90, Fy
+		OkText.move_to FileX + W - 16 - 90 + (90 - OkText.width) / 2, Fy + (30 - OkText.height) / 2
+		BoxSays.move_to FileX + 16, Fy + 38
+	}
+
+	int lesser_int int A, int B const {
+		if A < B {
+			return A
+		}
+		return B
+	}
+
+	int greater_int int A, int B const {
+		if A > B {
+			return A
+		}
+		return B
 	}
 
 	// the line of names the mouse is on (-1: none)
@@ -1224,10 +1313,156 @@ object kiln_editor : world.window {
 		return mouse_x >= X && mouse_x < X + W && mouse_y >= Y && mouse_y < Y + H
 	}
 
+	// the byte in the name nearest the mouse, across the field
+	int cursor_at_mouse {
+		double X = mouse_x - field_x - 10
+		int Best = 0
+		double Near = 1000000
+		int At = 0
+		while At <= BoxName.length {
+			double D = name_width(At) - X
+			if D < 0 {
+				D = -D
+			}
+			if D < Near {
+				Near = D
+				Best = At
+			}
+			if At == BoxName.length {
+				break
+			}
+			At = next_letter At
+		}
+		return Best
+	}
+
+	// the start of the letter after byte At, or before it (a letter can be
+	// more than a byte: é is two)
+	int next_letter int At const {
+		int N = At + 1
+		while N < BoxName.length && ((int)BoxName[N] & 0xc0) == 0x80 {
+			N++
+		}
+		return N
+	}
+
+	int last_letter int At const {
+		int N = At - 1
+		while N > 0 && ((int)BoxName[N] & 0xc0) == 0x80 {
+			N--
+		}
+		return greater_int N, 0
+	}
+
+	// what's chosen of the name taken out (true if anything was)
+	bool cut_chosen {
+		if Mark == Cursor {
+			return false
+		}
+		int A = lesser_int Mark, Cursor
+		int B = greater_int Mark, Cursor
+		str Before = ""
+		if A > 0 {
+			Before = BoxName[0 to A - 1]
+		}
+		str After = ""
+		if B < BoxName.length {
+			After = BoxName[B to BoxName.length - 1]
+		}
+		BoxName = Before + After
+		Cursor = A
+		Mark = A
+		return true
+	}
+
+	// text put in where typing goes, over what's chosen
+	void put_in const str &Text {
+		cut_chosen
+		str Before = ""
+		if Cursor > 0 {
+			Before = BoxName[0 to Cursor - 1]
+		}
+		str After = ""
+		if Cursor < BoxName.length {
+			After = BoxName[Cursor to BoxName.length - 1]
+		}
+		BoxName = Before + Text + After
+		Cursor += (int)Text.length
+		Mark = Cursor
+	}
+
+	// a key that edits the name: pressed, or held (going on, after a
+	// moment, as a key held does in any text)
+	bool edit_key const str &Key {
+		if key_press Key {
+			Repeating = Key.copy
+			RepeatAt = BoxFrames + 24
+			return true
+		}
+		if Repeating == Key && key_hold(Key) && BoxFrames >= RepeatAt {
+			RepeatAt = BoxFrames + 3
+			return true
+		}
+		return false
+	}
+
+	// the name's keys: Backspace, Delete, the arrows (Shift: choosing), Home,
+	// End, Ctrl-A (all of it)
+	void name_keys {
+		bool Shift = key_hold "shift"
+		if key_hold("ctrl") && key_press("a") {
+			Mark = 0
+			Cursor = (int)BoxName.length
+		} else if edit_key "backspace" {
+			if !cut_chosen && Cursor > 0 {
+				Mark = last_letter Cursor
+				cut_chosen
+			}
+		} else if edit_key "delete" {
+			if !cut_chosen && Cursor < BoxName.length {
+				Mark = next_letter Cursor
+				cut_chosen
+			}
+		} else if edit_key "left" {
+			if Mark != Cursor && !Shift {
+				Cursor = lesser_int Mark, Cursor
+			} else if Cursor > 0 {
+				Cursor = last_letter Cursor
+			}
+			if !Shift {
+				Mark = Cursor
+			}
+		} else if edit_key "right" {
+			if Mark != Cursor && !Shift {
+				Cursor = greater_int Mark, Cursor
+			} else if Cursor < BoxName.length {
+				Cursor = next_letter Cursor
+			}
+			if !Shift {
+				Mark = Cursor
+			}
+		} else if key_press "home" {
+			Cursor = 0
+			if !Shift {
+				Mark = Cursor
+			}
+		} else if key_press "end" {
+			Cursor = (int)BoxName.length
+			if !Shift {
+				Mark = Cursor
+			}
+		} else {
+			return
+		}
+		BoxSure = false
+	}
+
 	// each frame, with the box open: the wheel scrolls; a click on a folder
-	// goes into it, on a file chooses it, on Up goes up, on Cancel or Save
-	// does that; Enter and Escape as Save and Cancel
+	// goes into it, on a file chooses it, on Up goes up, on the name puts
+	// the cursor there (dragging chooses), on Cancel or Save does that;
+	// Enter and Escape as Save and Cancel; and the name's keys
 	void box_step {
+		BoxFrames++
 		if width != LaidWidth || height != LaidHeight {
 			lay_out
 		}
@@ -1240,7 +1475,7 @@ object kiln_editor : world.window {
 				BoxFirst = 0
 			}
 		}
-		double Bottom = FileY + 78 + ROWS * ROW + 8
+		double Fy = field_y
 		if key_press "escape" {
 			box_done ""
 			return
@@ -1253,30 +1488,42 @@ object kiln_editor : world.window {
 				str Name = BoxNames[BoxFirst + Row].copy
 				if Name.ends_with "/" {
 					go_to_folder BoxFolder + Name
-				} else if Asking == "photo" {
+				} else if Asking != "save" {
 					box_done BoxFolder + Name
 					return
 				} else {
-					BoxName = Name.copy
-					BoxFresh = false
+					set_name Name
 					BoxSure = false
 				}
 			} else if mouse_in FileX + 16, FileY + 44, 30, 26 {
 				go_up
-			} else if mouse_in FileX + FileWidth - 16 - 188, Bottom, 90, 30 {
+			} else if mouse_in field_x, Fy, field_width, 30 {
+				Cursor = cursor_at_mouse
+				if !key_hold "shift" {
+					Mark = Cursor
+				}
+				Marking = true
+			} else if mouse_in FileX + FileWidth - 16 - 188, Fy, 90, 30 {
 				box_done ""
 				return
-			} else if mouse_in FileX + FileWidth - 16 - 90, Bottom, 90, 30 {
+			} else if mouse_in FileX + FileWidth - 16 - 90, Fy, 90, 30 {
 				box_ok
 				return
 			}
+		} else if Marking && key_hold("mouse left") {
+			Cursor = cursor_at_mouse    // (dragged: what's between is chosen)
 		}
+		if !key_hold "mouse left" {
+			Marking = false
+		}
+		name_keys
 		lay_out_box
 	}
 
 	// Save (or Open): the name typed, in the folder shown (a name with a
 	// "/" in it goes from there; one starting with "/" is a full path).
-	// Saving over a file that's there is asked first.
+	// Saving over a file that's there is asked first; and so is opening
+	// another, with changes to this one not saved.
 	void box_ok {
 		if BoxName == "" {
 			BoxSays.set_text "type a name first"
@@ -1293,10 +1540,16 @@ object kiln_editor : world.window {
 			if files.exists(Chosen) && !BoxSure {
 				BoxSure = true
 				BoxSays.set_text "There's a model called that already. Save again (or Enter) to save over it."
+				println BoxSays.text
 				return
 			}
 		} else if !files.exists Chosen {
-			BoxSays.set_text "there's no picture called that here"
+			BoxSays.set_text "there's nothing called that here"
+			return
+		} else if Asking == "open" && changed && !BoxSure {
+			BoxSure = true
+			BoxSays.set_text "This model has changes not saved. Open again (or Enter) to leave them."
+			println BoxSays.text
 			return
 		}
 		box_done Chosen
@@ -1315,48 +1568,68 @@ object kiln_editor : world.window {
 		}
 		if Asking == "photo" {
 			add_photo Path2
+		} else if Asking == "open" {
+			open_model Path2
 		} else {
 			saved_as Path2
 		}
 		Asking = ""
 	}
 
-	// typed, with the box open: onto the name (the name it began with,
-	// typing starts again)
+	// typed, with the box open: where the cursor is, over what's chosen
 	void box_typed {
 		if !Boxing {
 			return
 		}
-		if BoxFresh {
-			BoxName = ""
-			BoxFresh = false
-		}
-		BoxName += typed
+		put_in typed
 		BoxSure = false
 		BoxSays.set_text ""
 		lay_out_box
 	}
 
-	// Backspace, with the box open (held, it goes on): the last letter
-	// gone (all of it, if it's more than a byte)
-	void box_key {
-		if !Boxing || self.key != "backspace" {
+	// ---- opening another model
+
+	// whether there are changes since it was last saved (or opened)
+	bool changed const {
+		return S.Changes != SavedAt
+	}
+
+	// the box, for a model to open
+	void ask_open {
+		open_box "open"
+		say_done "which model?"
+	}
+
+	// a model, opened in place of this one ("": none): its parts, bones and
+	// animations, and its .kiln (photos), the view on all of it
+	void open_model const str &Chosen {
+		if Chosen == "" {
+			say_done "nothing opened"
 			return
 		}
-		BoxFresh = false
-		if BoxName.length > 0 {
-			long End = BoxName.length - 1
-			while End > 0 && ((int)BoxName[End] & 0xc0) == 0x80 {
-				End--                   // (back to where the letter starts)
-			}
-			if End == 0 {
-				BoxName = ""
-			} else {
-				BoxName = BoxName[0 to End - 1]
-			}
+		scene Read = load_glb Chosen
+		S = Read
+		Path = Chosen.copy
+		Named = true
+		SavedAt = S.Changes
+		Current = -1
+		Bone = -1
+		Mode = "object"
+		Points.clear
+		Faces.clear
+		Time = 0
+		Playing = false
+		for Shape in PhotoShapes {
+			Shape.remove
 		}
-		BoxSure = false
-		lay_out_box
+		PhotoShapes.clear
+		Photos.clear
+		SeeThrough = false
+		load_kiln
+		show_title
+		view "all"
+		show_all
+		say_done "opened " + Path
 	}
 
 	// ---- reference photos
@@ -1811,6 +2084,8 @@ object kiln_editor : world.window {
 			act "save_as"
 		} else if Ctrl && key_press("s") {
 			act "save"
+		} else if Ctrl && key_press("o") {
+			act "open"
 		} else if Ctrl && key_press("z") {
 			act "undo"
 		} else if key_press "f5" {
@@ -2899,6 +3174,7 @@ object kiln_editor : world.window {
 		}
 		S.save_glb Path
 		save_kiln
+		SavedAt = S.Changes
 		say_done "saved " + Path
 	}
 

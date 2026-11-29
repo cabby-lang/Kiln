@@ -29,6 +29,7 @@ list tool file_tools {
 	T.add tool_of("undo", "Undo", "Ctrl-Z", "Undoes the last change.")
 	T.add tool_of("save", "Save", "Ctrl-S", "Saves the model, as a .glb file. The\nfirst time, it asks where.")
 	T.add tool_of("save_as", "Save as", "Ctrl-Shift-S", "Saves it somewhere else, or by\nanother name, asking where.")
+	T.add tool_of("open", "Open", "Ctrl-O", "Opens another model (a .glb), and\nits photos, in place of this one.")
 	T.add tool_of("script", "Script", "F5", "Runs the model's own script on it\n(house.cby for house.glb), and reads\nit again, with what the script did.")
 	return T
 }

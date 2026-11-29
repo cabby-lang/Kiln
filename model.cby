@@ -797,7 +797,7 @@ static void read_bones const json &Gltf, const bytes &Bin, scene &S {
 			list double Turns = numbers_of Gltf, Bin, (int)Sampler["output"].long
 			for I in Times.length {
 				quat Q = {Turns[4 * I + 3], -Turns[4 * I], Turns[4 * I + 1], -Turns[4 * I + 2]}
-				S.Actions[A].set_key Bone[Node], Times[I], Q
+				S.Actions[A].add_key Bone[Node], Times[I], Q
 			}
 		}
 	}

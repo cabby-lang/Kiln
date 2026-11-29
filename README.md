@@ -5,7 +5,7 @@ begin with, and more as it's needed. It reads and writes `.glb` files (the
 3D quest's models are `.glb`), and it's scripted in Cabby, as Blender is
 in Python.
 
-Kiln needs [Cabby](https://github.com/cabby-lang/cabby) 1.67.0 or newer,
+Kiln needs [Cabby](https://github.com/cabby-lang/cabby) 1.68.0 or newer,
 built with its world library (SDL 3). Then, in this folder:
 
 ```text

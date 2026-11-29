@@ -56,6 +56,9 @@ object kiln_editor : world.window {
 	list int Faces                  // the faces chosen
 	list world.shape Shown          // each part, drawn
 	list world.shape Marks          // the edges and corners drawn over the part being edited
+	list int Edges                  // its edges (pairs of corners): kept while it follows the mouse
+	int EdgesOf                     // (the part they're of)
+	str SizeWords                   // how big the part chosen is, in words
 	double Yaw                      // the camera: its angle round the middle it looks at,
 	double Pitch                    // up from level, and how far away
 	double Away
@@ -218,7 +221,7 @@ object kiln_editor : world.window {
 	// part I's triangles: posed by the bones (skinned), unless it's being
 	// edited, at rest
 	void drawn_triangles int I, list double &Out, list int &Tris const {
-		if Mode == "edit" || !S.Parts[I].skinned || S.Bones.length == 0 {
+		if Mode == "edit" || !S.Parts[I].skinned || !S.posed {
 			S.Parts[I].triangles_into Out, Tris
 			return
 		}
@@ -273,6 +276,16 @@ object kiln_editor : world.window {
 		if Current < 0 {
 			return
 		}
+		if moving_whole && !(S.Parts[Current].skinned && S.posed) {
+			double X = S.Parts[Current].AtX     // (the part moved whole: its shapes moved, not made again)
+			double Y = S.Parts[Current].AtY
+			double Z = S.Parts[Current].AtZ
+			Shown[Current].move_to X, Y, Z
+			for Mark in Marks {
+				Mark.move_to X, Y, Z
+			}
+			return
+		}
 		list double Points3
 		list int Tris
 		drawn_triangles Current, Points3, Tris
@@ -281,7 +294,15 @@ object kiln_editor : world.window {
 		show_marks
 	}
 
-	// its edges, and (editing) its corners: what's chosen orange
+	// a part being moved whole, in object mode: only its place changes
+	bool moving_whole const {
+		return Mode == "object" && Doing == "move" && Current >= 0
+	}
+
+	// its edges, and (editing) its corners: what's chosen orange. All of
+	// them are two shapes (dark, and chosen), each one mesh, at the part's
+	// place: a shape each was tens of thousands, for a big model, and slow
+	// to draw.
 	void show_marks {
 		for Mark in Marks {
 			Mark.remove
@@ -291,47 +312,141 @@ object kiln_editor : world.window {
 			return
 		}
 		part P = S.Parts[Current].copy
-		list int Pairs = P.edges
-		lookup str bool Lit
-		if Mode == "object" {
-			for C in P.all_points {
-				Lit[C.text] = true      // (the whole part, chosen)
-			}
-		} else {
+		if Doing == "" || EdgesOf != Current {
+			Edges = P.edges             // (following the mouse, the faces are as they were)
+			EdgesOf = Current
+		}
+		list bool Lit
+		for C in P.Points.length {
+			Lit.add Mode == "object"    // (the whole part, chosen)
+		}
+		if Mode != "object" {
 			for C in Points {
-				Lit[C.text] = true
+				if C < Lit.length {
+					Lit[C] = true
+				}
 			}
 		}
-		for I in Pairs.length / 2 {
-			int A = Pairs[2 * I]
-			int B = Pairs[2 * I + 1]
-			str Color = LINES.copy
-			if Lit.contains(A.text) && Lit.contains(B.text) {
-				Color = CHOSEN.copy
+		list double Dark
+		list int DarkTris
+		list double Bright
+		list int BrightTris
+		for I in Edges.length / 2 {
+			int A = Edges[2 * I]
+			int B = Edges[2 * I + 1]
+			if Lit[A] && Lit[B] {
+				add_bar Bright, BrightTris, P.Points[A], P.Points[B], WIRE
+			} else {
+				add_bar Dark, DarkTris, P.Points[A], P.Points[B], WIRE
 			}
-			point3 Pa = world_of P, A
-			point3 Pb = world_of P, B
-			world.shape Line = add_line Pa.X, Pa.Y, Pa.Z, Pb.X, Pb.Y, Pb.Z, WIRE, Color
-			Marks.add Line
 		}
 		if Mode == "edit" && Select != "face" {
 			for C in P.Points.length {
-				str Color = LINES.copy
-				if Lit.contains C.text {
-					Color = CHOSEN.copy
+				if Lit[C] {
+					add_cube Bright, BrightTris, P.Points[C], DOT
+				} else {
+					add_cube Dark, DarkTris, P.Points[C], DOT
 				}
-				point3 W = world_of P, (int)C
-				world.shape Dot = add_box DOT, DOT, DOT, Color, W.X, W.Y, W.Z
-				Marks.add Dot
 			}
 		}
-		list int Marked = Faces.copy
 		if Mode == "edit" {
-			for F in Marked {
-				point3 M = P.middle_of P.Faces[F]
-				world.shape Dot = add_box DOT * 1.5, DOT * 1.5, DOT * 1.5, CHOSEN, M.X + P.AtX, M.Y + P.AtY, M.Z + P.AtZ
-				Marks.add Dot
+			for F in Faces {
+				add_cube Bright, BrightTris, P.middle_of(P.Faces[F]), DOT * 1.5
 			}
+		}
+		if DarkTris.length > 0 {
+			world.shape Lines = add_mesh Dark, DarkTris, LINES, P.AtX, P.AtY, P.AtZ
+			Marks.add Lines
+		}
+		if BrightTris.length > 0 {
+			world.shape Chosen = add_mesh Bright, BrightTris, CHOSEN, P.AtX, P.AtY, P.AtZ
+			Marks.add Chosen
+		}
+	}
+
+	// a line from A to B, Thick across, put on a mesh: a long box (its
+	// four sides; its ends aren't seen)
+	void add_bar list double &Out, list int &Tris, const point3 &A, const point3 &B, double Thick const {
+		double Dx = B.X - A.X
+		double Dy = B.Y - A.Y
+		double Dz = B.Z - A.Z
+		double Long = sqrt Dx * Dx + Dy * Dy + Dz * Dz
+		if Long < 0.000001 {
+			return
+		}
+		Dx /= Long
+		Dy /= Long
+		Dz /= Long
+		point3 Side = {0, 1, 0}         // (across: square to the line, and to up, or to x)
+		if fabs(Dy) > 0.9 {
+			Side = point3{1, 0, 0}
+		}
+		double Ux = Dy * Side.Z - Dz * Side.Y
+		double Uy = Dz * Side.X - Dx * Side.Z
+		double Uz = Dx * Side.Y - Dy * Side.X
+		double Ul = sqrt Ux * Ux + Uy * Uy + Uz * Uz
+		double H = Thick / 2
+		Ux = Ux / Ul * H
+		Uy = Uy / Ul * H
+		Uz = Uz / Ul * H
+		double Vx = Dy * Uz - Dz * Uy
+		double Vy = Dz * Ux - Dx * Uz
+		double Vz = Dx * Uy - Dy * Ux
+		int First = (int)Out.length / 3
+		list double Across = {Ux + Vx, Uy + Vy, Uz + Vz, Ux - Vx, Uy - Vy, Uz - Vz, -Ux - Vx, -Uy - Vy, -Uz - Vz, -Ux + Vx, -Uy + Vy, -Uz + Vz}
+		for K in 4 {
+			Out.add A.X + Across[3 * K]
+			Out.add A.Y + Across[3 * K + 1]
+			Out.add A.Z + Across[3 * K + 2]
+			Out.add B.X + Across[3 * K]
+			Out.add B.Y + Across[3 * K + 1]
+			Out.add B.Z + Across[3 * K + 2]
+		}
+		for K in 4 {
+			int Here = First + 2 * (int)K
+			int Next = First + 2 * (((int)K + 1) % 4)
+			Tris.add Here
+			Tris.add Here + 1
+			Tris.add Next + 1
+			Tris.add Here
+			Tris.add Next + 1
+			Tris.add Next
+		}
+	}
+
+	// a cube Size across, its middle at M, put on a mesh
+	void add_cube list double &Out, list int &Tris, const point3 &M, double Size const {
+		double H = Size / 2
+		int First = (int)Out.length / 3
+		for K in 8 {
+			double X = H
+			double Y = H
+			double Z = H
+			if (K & 1) == 0 {
+				X = -H
+			}
+			if (K & 2) == 0 {
+				Y = -H
+			}
+			if (K & 4) == 0 {
+				Z = -H
+			}
+			Out.add M.X + X
+			Out.add M.Y + Y
+			Out.add M.Z + Z
+		}
+		list int Sides = {0, 1, 3, 2, 4, 6, 7, 5, 0, 4, 5, 1, 2, 3, 7, 6, 0, 2, 6, 4, 1, 5, 7, 3}
+		for F in 6 {
+			int A = First + Sides[4 * F]
+			int B = First + Sides[4 * F + 1]
+			int C = First + Sides[4 * F + 2]
+			int D = First + Sides[4 * F + 3]
+			Tris.add A
+			Tris.add B
+			Tris.add C
+			Tris.add A
+			Tris.add C
+			Tris.add D
 		}
 	}
 
@@ -344,7 +459,10 @@ object kiln_editor : world.window {
 	void show_words {
 		str Name = "nothing chosen"
 		if Current >= 0 {
-			Name = S.Parts[Current].Name + ", " + size_of(S.Parts[Current].all_points)
+			if !moving_whole || SizeWords == "" {
+				SizeWords = size_of S.Parts[Current].all_points     // (moved whole, it's the same size)
+			}
+			Name = S.Parts[Current].Name + ", " + SizeWords
 		}
 		if Mode == "bones" || Mode == "pose" {
 			Name = "no bone chosen"
@@ -2338,6 +2456,8 @@ object kiln_editor : world.window {
 		}
 		S.keep
 		Was = S.Parts[Current].copy
+		Edges = Was.edges
+		EdgesOf = Current
 		Doing = What.copy
 		Axis = ""
 		FromX = mouse_x
@@ -2380,7 +2500,13 @@ object kiln_editor : world.window {
 		} else if key_press "z" {
 			Axis = "z"
 		}
-		S.Parts[Current] = Was.copy
+		if moving_whole {
+			S.Parts[Current].AtX = Was.AtX      // (only its place changes: not all of it copied back)
+			S.Parts[Current].AtY = Was.AtY
+			S.Parts[Current].AtZ = Was.AtZ
+		} else {
+			S.Parts[Current] = Was.copy
+		}
 		double Dx = mouse_x - FromX
 		double Dy = mouse_y - FromY
 		if Doing == "move" {

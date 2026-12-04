@@ -172,10 +172,7 @@ str color_of double R, double G, double B {
 	list double Light = {R, G, B}
 	str Out = "#"
 	for V in Light {
-		double S = V * 12.92
-		if V > 0.0031308 {
-			S = 1.055 * pow(V, 1 / 2.4) - 0.055
-		}
+		double S = V > 0.0031308 ? 1.055 * pow(V, 1 / 2.4) - 0.055 : V * 12.92
 		int N = (int)(S * 255 + 0.5)
 		if N < 0 {
 			N = 0
@@ -236,10 +233,7 @@ quat quat_back const quat &Q {
 
 // T of the way from A to B (0: A, 1: B), the shorter way round
 quat quat_between const quat &A, const quat &B, double T {
-	double Sign = 1
-	if A.W * B.W + A.X * B.X + A.Y * B.Y + A.Z * B.Z < 0 {
-		Sign = -1
-	}
+	double Sign = A.W * B.W + A.X * B.X + A.Y * B.Y + A.Z * B.Z < 0 ? -1 : 1
 	quat Q = {A.W + (Sign * B.W - A.W) * T, A.X + (Sign * B.X - A.X) * T, A.Y + (Sign * B.Y - A.Y) * T, A.Z + (Sign * B.Z - A.Z) * T}
 	double Long = sqrt Q.W * Q.W + Q.X * Q.X + Q.Y * Q.Y + Q.Z * Q.Z
 	return quat{Q.W / Long, Q.X / Long, Q.Y / Long, Q.Z / Long}

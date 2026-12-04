@@ -1,0 +1,51 @@
+// A rigged .glb as other programs write them (tests/turned-rig.py makes
+// it): a Z-up matrix at the top, an armature turned and half-sized, bones
+// turned at rest, inverse bind matrices, and an animation that turns the
+// lower bone and moves the upper. Read: its bones where they are; posed
+// halfway, the arm where glTF has it (the box round it); and saved by
+// Kiln and read again, the same.
+//> 2 bones, 1 animation, 16 corners
+//>   upper from 0 0 0 to 0 -1.0 0 hanging from -1
+//>   lower from 0 -1.0 0 to 0 -1.866 -0.5 hanging from 0
+//> halfway, from 0.025 -1.355 -0.992 to 0.225 0 0.1
+//> read again, halfway: 0.025 -1.355 -0.992 to 0.225 0 0.1
+
+use local ../model
+
+// to three places, the same on every computer
+str r3 double V {
+	long N = (long)round(V * 1000)
+	if N == 0 {
+		return "0"
+	}
+	return (N / 1000.0).text
+}
+
+str place const point3 &P {
+	return r3(P.X) + " " + r3(P.Y) + " " + r3(P.Z)
+}
+
+str ends scene &S {
+	S.pose_at 0, 0.5
+	point3 Low = {1000, 1000, 1000}     // (the box round it: the corners' order may change)
+	point3 High = {-1000, -1000, -1000}
+	for P in S.posed_points 0 {
+		point3 W = {P.X + S.Parts[0].AtX, P.Y + S.Parts[0].AtY, P.Z + S.Parts[0].AtZ}
+		Low = point3{W.X < Low.X ? W.X : Low.X, W.Y < Low.Y ? W.Y : Low.Y, W.Z < Low.Z ? W.Z : Low.Z}
+		High = point3{W.X > High.X ? W.X : High.X, W.Y > High.Y ? W.Y : High.Y, W.Z > High.Z ? W.Z : High.Z}
+	}
+	return place(Low) + " to " + place(High)
+}
+
+int main {
+	scene S = load_glb "tests/turned-rig.glb"
+	println S.Bones.length, "bones,", S.Actions.length, "animation,", S.Parts[0].Points.length, "corners"
+	for B in S.Bones {
+		println "  " + B.Name, "from", place(B.Head), "to", place(B.Tail), "hanging from", B.Parent
+	}
+	println "halfway, from", ends(S)
+	S.rest
+	S.save_glb "tests/turned-rig-saved.glb"
+	scene Again = load_glb "tests/turned-rig-saved.glb"
+	println "read again, halfway:", ends(Again)
+}

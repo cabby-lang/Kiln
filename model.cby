@@ -451,7 +451,7 @@ static void write_bones const list bone &Bones, int First, bytes &Bin, json &Glt
 }
 
 // each animation: for each bone it keys, its keys' times and turns
-static void write_actions const list action &Actions, int First, bytes &Bin, json &Gltf {
+static void write_actions const list action &Actions, const list bone &Bones, int First, bytes &Bin, json &Gltf {
 	Gltf["animations"] = json.list
 	for A in Actions {
 		json Channels = json.list
@@ -498,6 +498,55 @@ static void write_actions const list action &Actions, int First, bytes &Bin, jso
 			Channel["target"] = Target
 			Channels.add Channel
 		}
+		// and the moves kept from a file read: each bone's place from its
+		// parent's, moved (its node's turned only as it's posed: not at rest)
+		lookup str bool Moved
+		for M in A.Moves {
+			Moved[M.Bone.text] = true
+		}
+		for B in Moved.keys {
+			int N = (int)B.to_int
+			point3 Rel = Bones[N].Head
+			int Up = Bones[N].Parent
+			if Up >= 0 {
+				Rel = point3{Bones[N].Head.X - Bones[Up].Head.X, Bones[N].Head.Y - Bones[Up].Head.Y, Bones[N].Head.Z - Bones[Up].Head.Z}
+			}
+			list move_key Mine
+			for M in A.Moves {
+				if M.Bone == N {
+					Mine.add M
+				}
+			}
+			for I in Mine.length {     // (in time order)
+				for J in Mine.length - 1 - I {
+					if Mine[J].Time > Mine[J + 1].Time {
+						move_key T = Mine[J]
+						Mine[J] = Mine[J + 1]
+						Mine[J + 1] = T
+					}
+				}
+			}
+			list double Times
+			list double Places
+			for M in Mine {
+				Times.add M.Time
+				Places.add -(Rel.X + M.Move.X)   // (turned round: see FRONT)
+				Places.add Rel.Y + M.Move.Y
+				Places.add -(Rel.Z + M.Move.Z)
+			}
+			json Sampler = json.lookup
+			Sampler["input"] = add_floats Gltf, Bin, Times, (int)Times.length, "SCALAR", 0, true
+			Sampler["output"] = add_floats Gltf, Bin, Places, (int)Times.length, "VEC3", 0, false
+			Sampler["interpolation"] = "LINEAR"
+			Samplers.add Sampler
+			json Target = json.lookup
+			Target["node"] = First + N
+			Target["path"] = "translation"
+			json Channel = json.lookup
+			Channel["sampler"] = Samplers.length - 1
+			Channel["target"] = Target
+			Channels.add Channel
+		}
 		json Animation = json.lookup
 		Animation["name"] = A.Name.copy
 		Animation["channels"] = Channels
@@ -529,7 +578,7 @@ void save_scene_glb const list part &Parts, const list bone &Bones, const list a
 	if Bones.length > 0 {
 		write_bones Bones, (int)Parts.length, Bin, Gltf
 		if Actions.length > 0 {
-			write_actions Actions, (int)Parts.length, Bin, Gltf
+			write_actions Actions, Bones, (int)Parts.length, Bin, Gltf
 		}
 	}
 	pad_to_four Bin, 0
@@ -570,6 +619,8 @@ static list double numbers_of const json &Gltf, const bytes &Bin, int Which {
 		Size = 3
 	} else if Type == "VEC4" {
 		Size = 4
+	} else if Type == "MAT4" {
+		Size = 16
 	}
 	int Each = 4
 	if Kind == 5121 {
@@ -585,9 +636,10 @@ static list double numbers_of const json &Gltf, const bytes &Bin, int Which {
 			if Kind == 5126 {
 				Out.add Bin.float_at(Here)
 			} else if Kind == 5121 {
-				Out.add Bin[Here]
+				Out.add Accessor["normalized"].bool_or(false) ? Bin[Here] / 255.0 : Bin[Here]
 			} else if Kind == 5123 {
-				Out.add Bin.short_at(Here) & 0xffff
+				int Short = Bin.short_at(Here) & 0xffff
+				Out.add Accessor["normalized"].bool_or(false) ? Short / 65535.0 : Short
 			} else {
 				Out.add Bin.unsigned_int_at(Here)
 			}
@@ -715,7 +767,25 @@ scene load_glb const str &Path {
 	if File.length > BinAt + 8 {
 		Bin = File.part BinAt + 8, File.unsigned_int_at(BinAt)
 	}
-	for Node in Gltf["nodes"] {
+	nodes_at_rest Tree = nodes_of Gltf
+	list list double Binds          // each joint's: its node's place at rest, after the inverse bind matrix
+	json Joints = json.list
+	if Gltf.has "skins" {
+		Joints = Gltf["skins"][0]["joints"]
+		list double Inverse
+		if Gltf["skins"][0].has "inverseBindMatrices" {
+			Inverse = numbers_of Gltf, Bin, (int)Gltf["skins"][0]["inverseBindMatrices"].long
+		}
+		for J in Joints.length {
+			list double Ibm = mat_identity
+			if Inverse.length >= 16 * (J + 1) {
+				Ibm = Inverse[16 * J to 16 * J + 15]
+			}
+			Binds.add mat_times(Tree.Global[Joints[J].long], Ibm)
+		}
+	}
+	for N in Gltf["nodes"].length {
+		json Node = Gltf["nodes"][N]
 		if !Node.has "mesh" {
 			continue
 		}
@@ -723,56 +793,257 @@ scene load_glb const str &Path {
 		if Node.has "name" {
 			P.Name = Node["name"].str
 		}
-		if Node.has "scale" {
-			list int All = P.all_points
-			point3 Zero = {0, 0, 0}
-			P.scale_points All, Node["scale"][0].double, Node["scale"][1].double, Node["scale"][2].double, Zero
+		// where it is at rest: a skinned part's corners where its bones put
+		// them (whatever its own node says, as glTF has it); any other's
+		// where its node (and those it's in) put it, kept from its place
+		bool Skinned = P.skinned && Binds.length > 0
+		point3 Place = {0, 0, 0}
+		if !Skinned {
+			point3 G = mat_point Tree.Global[N], point3{0, 0, 0}
+			Place = point3{0 - G.X, G.Y, 0 - G.Z}   // (and not -0)
 		}
-		if Node.has "translation" {
-			P.AtX = -Node["translation"][0].double
-			P.AtY = Node["translation"][1].double
-			P.AtZ = -Node["translation"][2].double
+		for C in P.Points.length {
+			point3 Was = {-P.Points[C].X, P.Points[C].Y, -P.Points[C].Z}   // (as glTF has it: see FRONT)
+			point3 Now = Was
+			if Skinned {
+				Now = point3{0, 0, 0}
+				double Sum = 0
+				for K in P.Joints[C].length {
+					int J = P.Joints[C][K]
+					if J < Binds.length {
+						point3 One = mat_point Binds[J], Was
+						double W = P.Weights[C][K]
+						Now = point3{Now.X + One.X * W, Now.Y + One.Y * W, Now.Z + One.Z * W}
+						Sum += W
+					}
+				}
+				if Sum <= 0 {
+					Now = Was
+				}
+			} else {
+				Now = mat_point Tree.Global[N], Was
+			}
+			P.Points[C] = point3{-Now.X - Place.X, Now.Y - Place.Y, -Now.Z - Place.Z}
 		}
+		P.AtX = Place.X
+		P.AtY = Place.Y
+		P.AtZ = Place.Z
 		P.Name = S.free_name P.Name
 		S.Parts.add P
 	}
 	if Gltf.has "skins" {
-		read_bones Gltf, Bin, S
+		read_bones Gltf, Bin, S, Tree
 	}
 	return S
+}
+
+// ---- a glTF's nodes at rest: each one's place in the scene (its own
+// translation, rotation and scale, in its parent's, and so on up), and
+// which way it's turned altogether
+
+object nodes_at_rest {
+	list long Parent                // each node's parent (-1: none)
+	list list double Local          // each node's own matrix (4 by 4, a column at a time, as glTF's)
+	list list double Global         // and in the scene: its parents' times its own
+	list quat Turn                  // its own rotation
+	list quat GlobalTurn            // and in the scene
+}
+
+nodes_at_rest nodes_of const json &Gltf {
+	nodes_at_rest T
+	long N = Gltf.has("nodes") ? Gltf["nodes"].length : 0
+	for I in N {
+		T.Parent.add -1
+	}
+	for I in N {
+		json Node = Gltf["nodes"][I]
+		if Node.has "children" {
+			for C in Node["children"] {
+				T.Parent[C.long] = I
+			}
+		}
+		quat R = {1, 0, 0, 0}
+		if Node.has "rotation" {
+			R = quat{Node["rotation"][3].double, Node["rotation"][0].double, Node["rotation"][1].double, Node["rotation"][2].double}
+		}
+		if Node.has "matrix" {
+			list double M
+			for K in 16 {
+				M.add Node["matrix"][K].double
+			}
+			R = quat_of_matrix M
+			T.Local.add M
+		} else {
+			point3 At = {0, 0, 0}
+			if Node.has "translation" {
+				At = point3{Node["translation"][0].double, Node["translation"][1].double, Node["translation"][2].double}
+			}
+			point3 Size = {1, 1, 1}
+			if Node.has "scale" {
+				Size = point3{Node["scale"][0].double, Node["scale"][1].double, Node["scale"][2].double}
+			}
+			T.Local.add mat_of At, R, Size
+		}
+		T.Turn.add R
+	}
+	for I in N {
+		T.Global.add mat_identity
+		T.GlobalTurn.add quat{1, 0, 0, 0}
+	}
+	list bool Done
+	for I in N {
+		Done.add false
+	}
+	for I in N {
+		global_of T, Done, I
+	}
+	return T
+}
+
+// node I's place in the scene (and its parents' first)
+void global_of nodes_at_rest &T, list bool &Done, long I {
+	if Done[I] {
+		return
+	}
+	Done[I] = true                  // (also stops a loop, in a broken file)
+	long Up = T.Parent[I]
+	if Up < 0 {
+		T.Global[I] = T.Local[I].copy
+		T.GlobalTurn[I] = T.Turn[I]
+		return
+	}
+	global_of T, Done, Up
+	T.Global[I] = mat_times T.Global[Up], T.Local[I]
+	T.GlobalTurn[I] = quat_times T.GlobalTurn[Up], T.Turn[I]
+}
+
+double distance const point3 &A, const point3 &B {
+	return sqrt((A.X - B.X) * (A.X - B.X) + (A.Y - B.Y) * (A.Y - B.Y) + (A.Z - B.Z) * (A.Z - B.Z))
+}
+
+// the turn in a matrix (whatever its scale)
+quat quat_of_matrix const list double &M {
+	double Sx = sqrt M[0] * M[0] + M[1] * M[1] + M[2] * M[2]
+	double Sy = sqrt M[4] * M[4] + M[5] * M[5] + M[6] * M[6]
+	double Sz = sqrt M[8] * M[8] + M[9] * M[9] + M[10] * M[10]
+	if Sx <= 0 || Sy <= 0 || Sz <= 0 {
+		return quat{1, 0, 0, 0}
+	}
+	// (row R, column C, the scale taken out)
+	double A = M[0] / Sx
+	double B = M[4] / Sy
+	double C = M[8] / Sz
+	double D = M[1] / Sx
+	double E = M[5] / Sy
+	double F = M[9] / Sz
+	double G = M[2] / Sx
+	double H = M[6] / Sy
+	double K = M[10] / Sz
+	double Trace = A + E + K
+	quat Q
+	if Trace > 0 {
+		double S = sqrt(Trace + 1) * 2
+		Q = quat{S / 4, (H - F) / S, (C - G) / S, (D - B) / S}
+	} else if A > E && A > K {
+		double S = sqrt(1 + A - E - K) * 2
+		Q = quat{(H - F) / S, S / 4, (B + D) / S, (C + G) / S}
+	} else if E > K {
+		double S = sqrt(1 + E - A - K) * 2
+		Q = quat{(C - G) / S, (B + D) / S, S / 4, (F + H) / S}
+	} else {
+		double S = sqrt(1 + K - A - E) * 2
+		Q = quat{(D - B) / S, (C + G) / S, (F + H) / S, S / 4}
+	}
+	return Q
+}
+
+list double mat_identity {
+	list double M = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}
+	return M
+}
+
+// a translation, a rotation and a scale, as a matrix (column by column)
+list double mat_of const point3 &At, const quat &R, const point3 &Size {
+	double X = R.X
+	double Y = R.Y
+	double Z = R.Z
+	double W = R.W
+	list double M = {(1 - 2 * (Y * Y + Z * Z)) * Size.X, 2 * (X * Y + Z * W) * Size.X, 2 * (X * Z - Y * W) * Size.X, 0, 2 * (X * Y - Z * W) * Size.Y, (1 - 2 * (X * X + Z * Z)) * Size.Y, 2 * (Y * Z + X * W) * Size.Y, 0, 2 * (X * Z + Y * W) * Size.Z, 2 * (Y * Z - X * W) * Size.Z, (1 - 2 * (X * X + Y * Y)) * Size.Z, 0, At.X, At.Y, At.Z, 1}
+	return M
+}
+
+list double mat_times const list double &A, const list double &B {
+	list double M
+	for Col in 4 {
+		for Row in 4 {
+			double Sum = 0
+			for K in 4 {
+				Sum += A[K * 4 + Row] * B[Col * 4 + K]
+			}
+			M.add Sum
+		}
+	}
+	return M
+}
+
+point3 mat_point const list double &M, const point3 &P {
+	return point3{M[0] * P.X + M[4] * P.Y + M[8] * P.Z + M[12], M[1] * P.X + M[5] * P.Y + M[9] * P.Z + M[13], M[2] * P.X + M[6] * P.Y + M[10] * P.Z + M[14]}
 }
 
 // the first skin's bones, each where its node is (its parents' places
 // added up), its tail where Kiln kept it (or above it); and the
 // animations that turn them
-static void read_bones const json &Gltf, const bytes &Bin, scene &S {
+static void read_bones const json &Gltf, const bytes &Bin, scene &S, const nodes_at_rest &Tree {
 	json Joints = Gltf["skins"][0]["joints"]
 	lookup str int Bone             // a node's number: its bone's
 	for I in Joints.length {
 		Bone[Joints[I].long.text] = (int)I
 	}
+	list point3 Heads
+	for I in Joints.length {
+		point3 G = mat_point Tree.Global[Joints[I].long], point3{0, 0, 0}
+		Heads.add point3{0 - G.X, G.Y, 0 - G.Z}   // (turned round: see FRONT; and not -0)
+	}
 	for I in Joints.length {
 		long N = Joints[I].long
 		json Node = Gltf["nodes"][N]
 		int Parent = -1
-		point3 Head = {0, 0, 0}
-		long At = N
-		while At >= 0 {
-			json Here = Gltf["nodes"][At]
-			if Here.has "translation" {
-				Head.X -= Here["translation"][0].double   // (turned round: see FRONT)
-				Head.Y += Here["translation"][1].double
-				Head.Z -= Here["translation"][2].double
+		long Up = Tree.Parent[N]
+		while Up >= 0 && Parent < 0 {
+			if Bone.contains Up.text {
+				Parent = Bone[Up.text]  // (the nearest node above it that's a bone)
 			}
-			long Up = parent_of Gltf, At
-			if At == N && Up >= 0 && Bone.contains(Up.text) {
-				Parent = Bone[Up.text]
-			}
-			At = Up
+			Up = Tree.Parent[Up]
 		}
-		point3 Tail = {Head.X, Head.Y + 0.3, Head.Z}
+		point3 Head = Heads[I]
+		// its tail: where Kiln kept it; or at the bone after it, if there's
+		// one; or along its own y (as Blender's bones go)
+		point3 Tail = {Head.X, Head.Y + 0.1, Head.Z}
+		int Children = 0
+		point3 Child
+		double Apart = 0                // (how far its children are, all told)
+		for J in Joints.length {
+			long Above = Tree.Parent[Joints[J].long]
+			if Above == N {
+				Children++
+				Child = Heads[J]
+				Apart += distance Head, Heads[J]
+			}
+		}
 		if Node.has("extras") && Node["extras"].has("tail") {
 			Tail = point3{-Node["extras"]["tail"][0].double, Node["extras"]["tail"][1].double, -Node["extras"]["tail"][2].double}
+		} else if Children == 1 && distance(Child, Head) > 0.0001 {
+			Tail = Child
+		} else {
+			double Long = Parent >= 0 ? distance(Head, Heads[Parent]) : 0.1   // (the end of a chain: as long as the bone before it)
+			if Children > 1 {
+				Long = Apart / Children     // (a fork: as far as the bones after it, on average)
+			}
+			if Long < 0.01 {
+				Long = 0.1
+			}
+			point3 Y = quat_apply Tree.GlobalTurn[N], point3{0, Long, 0}
+			Tail = point3{Head.X - Y.X, Head.Y + Y.Y, Head.Z - Y.Z}
 		}
 		S.add_bone Node["name"].str_or("bone"), Parent, Head, Tail
 	}
@@ -783,16 +1054,68 @@ static void read_bones const json &Gltf, const bytes &Bin, scene &S {
 		int A = S.action_named Animation["name"].str_or("action")
 		for Channel in Animation["channels"] {
 			str Node = Channel["target"]["node"].long.text
-			if Channel["target"]["path"].str != "rotation" || !Bone.contains(Node) {
+			str Path = Channel["target"]["path"].str
+			if (Path != "rotation" && Path != "translation") || !Bone.contains(Node) {
 				continue
 			}
 			json Sampler = Animation["samplers"][Channel["sampler"].long]
+			if Path == "translation" {
+				read_moves Gltf, Bin, S.Actions[A], Bone[Node], Sampler, Tree, Channel["target"]["node"].long
+				continue
+			}
 			list double Times = numbers_of Gltf, Bin, (int)Sampler["input"].long
 			list double Turns = numbers_of Gltf, Bin, (int)Sampler["output"].long
+			// glTF's turn is the node's own, from its parent (its rest turn
+			// in it); a Kiln bone's is how far it's turned from rest, in the
+			// scene: Above (its parent's turn at rest) times the turn from
+			// the rest one, times Above back
+			long N = Channel["target"]["node"].long
+			long Up = Tree.Parent[N]
+			quat Above = Up >= 0 ? Tree.GlobalTurn[Up] : quat{1, 0, 0, 0}
+			quat RestBack = quat_back Tree.Turn[N]
 			for I in Times.length {
-				quat Q = {Turns[4 * I + 3], -Turns[4 * I], Turns[4 * I + 1], -Turns[4 * I + 2]}
+				quat Own = {Turns[4 * I + 3], Turns[4 * I], Turns[4 * I + 1], Turns[4 * I + 2]}
+				quat G = quat_times Above, quat_times(quat_times(Own, RestBack), quat_back(Above))
+				quat Q = {G.W, -G.X, G.Y, -G.Z}   // (turned round: see FRONT)
 				S.Actions[A].add_key Bone[Node], Times[I], Q
 			}
+		}
+	}
+}
+
+// a bone's moves (its node N's translations, keyed): how far each moves
+// its head from rest, in the scene (its parent's turn and size at rest
+// taken in); none kept if it never moves
+static void read_moves const json &Gltf, const bytes &Bin, action &A, int B, const json &Sampler, const nodes_at_rest &Tree, long N {
+	list double Times = numbers_of Gltf, Bin, (int)Sampler["input"].long
+	list double Places = numbers_of Gltf, Bin, (int)Sampler["output"].long
+	json Node = Gltf["nodes"][N]
+	point3 Rest = {0, 0, 0}
+	if Node.has "translation" {
+		Rest = point3{Node["translation"][0].double, Node["translation"][1].double, Node["translation"][2].double}
+	} else if Node.has "matrix" {
+		Rest = point3{Node["matrix"][12].double, Node["matrix"][13].double, Node["matrix"][14].double}
+	}
+	long Up = Tree.Parent[N]
+	list double Above = Up >= 0 ? Tree.Global[Up].copy : mat_identity
+	Above[12] = 0                    // (a way, not a place: the parent's turn and size only)
+	Above[13] = 0
+	Above[14] = 0
+	list move_key Mine
+	bool Moves = false
+	for I in Times.length {
+		if Places.length < 3 * I + 3 {
+			break
+		}
+		point3 By = {Places[3 * I] - Rest.X, Places[3 * I + 1] - Rest.Y, Places[3 * I + 2] - Rest.Z}
+		point3 W = mat_point Above, By
+		point3 M = {0 - W.X, W.Y, 0 - W.Z}   // (turned round: see FRONT)
+		Moves = Moves || fabs(M.X) + fabs(M.Y) + fabs(M.Z) > 0.000001
+		Mine.add move_key{B, Times[I], M}
+	}
+	if Moves {
+		for K in Mine {
+			A.Moves.add K
 		}
 	}
 }

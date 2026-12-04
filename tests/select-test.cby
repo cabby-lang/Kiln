@@ -1,0 +1,29 @@
+// Kiln's choosing, following a script: a cube, and a copy of it; A, both
+// chosen, and moved together (G, X); the Move button, and a drag on one,
+// both moved again; a click on nothing, then a box dragged round them,
+// both chosen again; edit mode (Tab), a box round the cube's top, its four
+// corners chosen; and the Move tool dragged on one, the four moved up.
+//> added cube
+//> copied to cube.2
+//> 2 parts chosen
+//> moved 0.33 m (0.33, 0.00, 0.00 m)
+//> Move: drag in the view (on what's chosen, or something to choose)
+//> moved 0.40 m (0.33, 0.00, -0.23 m)
+//> 2 parts chosen
+//> moved 0.55 m (0.00, 0.55, 0.00 m)
+//> cube at 0.65 0.0 -0.23
+//> cube.2 at 1.65 0.0 -0.23
+//> chosen: 1 1 more, 4 corners
+// script: frames 2; hold shift; tap a; release shift; frames 1; tap 1; frames 2; hold shift; tap d; release shift; frames 1; tap a; frames 1; point 400 300; tap g; frames 1; tap x; point 430 300; frames 2; tap enter; frames 1; point 23 105; frames 1; hold mouse left; frames 1; release mouse left; frames 1; point 470 330; frames 1; hold mouse left; frames 1; point 480 330; frames 1; point 500 330; frames 2; release mouse left; frames 1; point 100 500; frames 1; hold mouse left; frames 1; release mouse left; frames 1; point 300 200; frames 1; hold mouse left; frames 1; point 450 300; frames 1; point 620 450; frames 1; release mouse left; frames 1; tap tab; frames 1; point 340 230; frames 1; hold mouse left; frames 1; point 450 280; frames 1; point 600 330; frames 1; release mouse left; frames 1; point 468 297; frames 1; hold mouse left; frames 1; tap y; point 468 280; frames 1; point 468 250; frames 2; release mouse left; frames 1; close
+use local ../editor
+
+int main {
+	kiln_editor K
+	K.Path = "tests/select.glb"
+	K.Named = true
+	K.run
+	for P in K.S.Parts {
+		println P.Name, "at", (long)round(P.AtX * 100) / 100.0, (long)round(P.AtY * 100) / 100.0, (long)round(P.AtZ * 100) / 100.0
+	}
+	println "chosen:", K.Current, K.Others.length, "more,", K.Points.length, "corners"
+}

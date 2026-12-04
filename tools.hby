@@ -38,25 +38,26 @@ list tool file_tools {
 list tool object_tools {
 	list tool T
 	T.add tool_of("add", "Add", "Shift-A", "Adds a shape where the view looks:\na cube, plane, grid, cylinder, cone\nor sphere (or 1 to 6).")
-	T.add tool_of("move", "Move", "G", "Moves the part, following the mouse.\nX, Y or Z: only that way. A click\nor Enter: done. Escape: as it was.")
-	T.add tool_of("turn", "Turn", "R", "Turns the part, following the mouse,\nround the axis most nearly towards\nyou (or X, Y, Z).")
-	T.add tool_of("scale", "Scale", "S", "Scales the part, following the mouse\n(X, Y or Z: only that way).")
-	T.add tool_of("copy", "Copy", "Shift-D", "A copy of the part, a metre along.")
-	T.add tool_of("delete", "Delete", "X", "Deletes the part.")
-	T.add tool_of("color", "Color", "C", "The part's next color.")
+	T.add tool_of("move", "Move", "G", "Moves the parts chosen. Chosen, a drag\nin the view moves them (or what it's\nbegun on); G, at once, following the\nmouse. X, Y or Z: only that way. Let\ngo (or a click, Enter): done.\nEscape: as it was.")
+	T.add tool_of("turn", "Turn", "R", "Turns the parts chosen, round the\naxis most nearly towards you (or X,\nY, Z). Chosen, a drag in the view\nturns them; R, at once.")
+	T.add tool_of("scale", "Scale", "S", "Scales the parts chosen (X, Y or Z:\nonly that way). Chosen, a drag in\nthe view scales them; S, at once.")
+	T.add tool_of("copy", "Copy", "Shift-D", "A copy of the parts chosen, a\nmetre along.")
+	T.add tool_of("delete", "Delete", "X", "Deletes the parts chosen.")
+	T.add tool_of("color", "Color", "C", "The parts chosen: the next color.")
 	T.add tool_of("skin", "Skin", "Ctrl-P", "Skins the part to the bones: each\ncorner moved by the two nearest, the\nnearer more (automatic weights).")
+	T.add tool_of("all", "All or none", "A", "Chooses every part, or none.\nShift-click: more parts (or one\nless); a drag: those in its box.")
 	return T
 }
 
 list tool edit_tools {
 	list tool T
-	T.add tool_of("points", "Corners", "1", "Clicks choose corners.\nShift-click: more (or one less).")
-	T.add tool_of("edges", "Edges", "2", "Clicks choose edges.\nShift-click: more (or one less).")
-	T.add tool_of("faces", "Faces", "3", "Clicks choose faces.\nShift-click: more (or one less).")
+	T.add tool_of("points", "Corners", "1", "Clicks choose corners.\nShift-click: more (or one less);\na drag: those in its box.")
+	T.add tool_of("edges", "Edges", "2", "Clicks choose edges.\nShift-click: more (or one less);\na drag: those in its box.")
+	T.add tool_of("faces", "Faces", "3", "Clicks choose faces.\nShift-click: more (or one less);\na drag: those in its box.")
 	T.add tool_of("all", "All or none", "A", "Chooses every corner, or none.")
-	T.add tool_of("move", "Move", "G", "Moves what's chosen, following the\nmouse. X, Y or Z: only that way.\nA click or Enter: done.")
-	T.add tool_of("turn", "Turn", "R", "Turns what's chosen, following the\nmouse, round its middle.")
-	T.add tool_of("scale", "Scale", "S", "Scales what's chosen, following the\nmouse, from its middle.")
+	T.add tool_of("move", "Move", "G", "Moves what's chosen. Chosen, a drag\nin the view moves it (or what it's\nbegun on); G, at once, following the\nmouse. X, Y or Z: only that way.")
+	T.add tool_of("turn", "Turn", "R", "Turns what's chosen round its middle:\na drag in the view (chosen), or R.")
+	T.add tool_of("scale", "Scale", "S", "Scales what's chosen from its middle:\na drag in the view (chosen), or S.")
 	T.add tool_of("extrude", "Extrude", "E", "Pulls the faces chosen out, the way\nthey face, with sides joining them.")
 	T.add tool_of("face", "Face", "F", "A face of the corners chosen, in the\norder they were chosen.")
 	T.add tool_of("merge", "Merge", "M", "Merges the corners chosen into one,\nat their middle.")
@@ -70,14 +71,14 @@ list tool bone_tools {
 	list tool T
 	T.add tool_of("bone_add", "Add bone", "Shift-A", "A new bone where the view looks,\na metre up.")
 	T.add tool_of("bone_extrude", "Extrude", "E", "A new bone from the chosen one's\ntail, following the mouse.")
-	T.add tool_of("bone_tail", "Move tail", "G", "Moves the chosen bone's tail,\nfollowing the mouse.")
+	T.add tool_of("bone_tail", "Move tail", "G", "Moves a bone's tail. Chosen, a drag\nin the view moves the tail of the\nbone it's begun on; G, the chosen\none's, at once.")
 	T.add tool_of("bone_delete", "Delete", "X", "Deletes the chosen bone: those\nafter it hang from what it hung from.")
 	return T
 }
 
 list tool pose_tools {
 	list tool T
-	T.add tool_of("pose_turn", "Turn", "R", "Turns the chosen bone round its\nhead, following the mouse (round the\naxis towards you, or X, Y, Z).")
+	T.add tool_of("pose_turn", "Turn", "R", "Turns a bone round its head (round\nthe axis towards you, or X, Y, Z).\nChosen, a drag in the view turns the\nbone it's begun on; R, the chosen\none, at once.")
 	T.add tool_of("pose_rest", "Rest", "Alt-R", "Puts the chosen bone back at rest.")
 	T.add tool_of("key", "Key", "I", "Keys every bone's turn at this time,\nin the scene's animation.")
 	T.add tool_of("play", "Play", "Space", "Plays the animation, round and\nround, or stops it.")

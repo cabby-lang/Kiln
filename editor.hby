@@ -1430,8 +1430,8 @@ object kiln_editor : world.window {
 		Caret.move_to CaretX, Fy + 6
 		Caret.set_visible (BoxFrames / 30) % 2 == 0 || Mark != Cursor   // (blinking)
 		if Mark != Cursor {
-			double A = Tx + name_width(lesser_int(Mark, Cursor))
-			double B = Tx + name_width(greater_int(Mark, Cursor))
+			double A = Tx + name_width(lesser(Mark, Cursor))
+			double B = Tx + name_width(greater(Mark, Cursor))
 			NameChosen.move_to A, Fy + 5
 			NameChosen.set_size B - A, 20
 			NameChosen.set_visible true
@@ -1446,20 +1446,6 @@ object kiln_editor : world.window {
 		OkBack.move_to button_x(0), Fy
 		OkText.move_to button_x(0) + (90 - OkText.width) / 2, Fy + (30 - OkText.height) / 2
 		BoxSays.move_to FileX + 16, Fy + 38
-	}
-
-	int lesser_int int A, int B const {
-		if A < B {
-			return A
-		}
-		return B
-	}
-
-	int greater_int int A, int B const {
-		if A > B {
-			return A
-		}
-		return B
 	}
 
 	// the line of names the mouse is on (-1: none)
@@ -1517,7 +1503,7 @@ object kiln_editor : world.window {
 		while N > 0 && ((int)BoxName[N] & 0xc0) == 0x80 {
 			N--
 		}
-		return greater_int N, 0
+		return greater N, 0
 	}
 
 	// what's chosen of the name taken out (true if anything was)
@@ -1525,8 +1511,8 @@ object kiln_editor : world.window {
 		if Mark == Cursor {
 			return false
 		}
-		int A = lesser_int Mark, Cursor
-		int B = greater_int Mark, Cursor
+		int A = lesser Mark, Cursor
+		int B = greater Mark, Cursor
 		str Before = A > 0 ? BoxName[0 to A - 1] : ""
 		str After = B < BoxName.length ? BoxName[B to BoxName.length - 1] : ""
 		BoxName = Before + After
@@ -1579,7 +1565,7 @@ object kiln_editor : world.window {
 			}
 		} else if edit_key "left" {
 			if Mark != Cursor && !Shift {
-				Cursor = lesser_int Mark, Cursor
+				Cursor = lesser Mark, Cursor
 			} else if Cursor > 0 {
 				Cursor = last_letter Cursor
 			}
@@ -1588,7 +1574,7 @@ object kiln_editor : world.window {
 			}
 		} else if edit_key "right" {
 			if Mark != Cursor && !Shift {
-				Cursor = greater_int Mark, Cursor
+				Cursor = greater Mark, Cursor
 			} else if Cursor < BoxName.length {
 				Cursor = next_letter Cursor
 			}
@@ -1834,7 +1820,7 @@ object kiln_editor : world.window {
 			}
 		}
 		if BoxFirst > BoxNames.length - ROWS {
-			BoxFirst = greater_int((int)BoxNames.length - ROWS, 0)
+			BoxFirst = greater((int)BoxNames.length - ROWS, 0)
 		}
 	}
 
@@ -2428,20 +2414,6 @@ object kiln_editor : world.window {
 		double Dz = Hi.Z - Lo.Z
 		double Radius = sqrt(Dx * Dx + Dy * Dy + Dz * Dz) / 2
 		Away = greater Radius / sin(25 * HALF_TURN / 180), 1.5     // (all of it inside 50 degrees of the 60)
-	}
-
-	double lesser double A, double B const {
-		if A < B {
-			return A
-		}
-		return B
-	}
-
-	double greater double A, double B const {
-		if A > B {
-			return A
-		}
-		return B
 	}
 
 	// what's chosen, in the middle of the view, as near as it can be and

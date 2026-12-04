@@ -71,10 +71,26 @@ front). So in the North view, east is on the left; in the West view
 north is on the right. From the top, north is up and east is to the
 right, as on a map.
 
-In **object mode**, a click chooses a part (its edges orange). **Tab**
-edits it, and back. In **edit mode**, **1**, **2** and **3** choose
-corners, edges or faces; a click chooses the nearest to the mouse, and
-**Shift**-click adds more (or takes one away); **A** chooses all, or none.
+In **object mode**, a click chooses a part (its edges orange), and
+**Shift**-click more parts (or takes one away); **A** chooses them all,
+or none. What's done to the part chosen (moving, turning, scaling,
+copying, deleting, its color) is done to all the parts chosen. **Tab**
+edits the part chosen last, and back. In **edit mode**, **1**, **2** and
+**3** choose corners, edges or faces; a click chooses the nearest to the
+mouse, and **Shift**-click adds more (or takes one away); **A** chooses
+all, or none.
+
+A **drag** with the left button, begun on nothing, draws a box: what's
+in it is chosen (parts, by their middles; or corners, edges or faces),
+and with **Shift**, as well as what was.
+
+**Tools.** The **Move**, **Turn** and **Scale** buttons (and, in bones
+mode, **Move tail**, and in pose mode, **Turn**) choose a tool, lit
+blue, rather than doing it at once: a drag in the view, begun on what's
+chosen, uses it on that (begun on something not chosen, it's chosen
+first), and letting go is done. Begun on nothing, a drag still draws a
+box. A click on the button again puts the tool down. The keys (**G**,
+**R**, **S**) still do it at once, following the mouse.
 
 | Key | Does |
 |---|---|
@@ -98,13 +114,16 @@ an extrusion, or a bone's tail) puts the corner of what's moving that was
 nearest the mouse onto a place: another part's corners, its edges' and
 faces' middles, the bones' ends, or where the grid's lines cross. The
 places near the mouse are shown as dots, the one it will snap to orange;
-with none near, it moves in tenths of a metre. Turning snaps to 5
-degrees, scaling to tenths.
+with none near, it snaps to the grid's lines (each way it moves). Turning
+snaps to 5 degrees, scaling to tenths.
 
 The words along the bottom say how big things are, in metres: the part
 chosen (its box: across, up, deep), the corners chosen, a bone's length;
-and while something follows the mouse, how far it's gone. The grid is a
-metre a square.
+and while something follows the mouse, how far it's gone; and how big the
+grid's squares are. The grid is a metre a square, and finer as the view
+comes nearer (10 cm, 1 cm, 1 mm), coarser further away. The grid's lines,
+the edges and corners drawn over a part, and the bones are the same size
+on the screen however near the view is.
 
 ### The file box
 
@@ -177,8 +196,10 @@ frame.
 ### F5: a model's own script
 
 A model's script is beside it, its name with `.cby`: `house.cby` for
-`house.glb`. F5 saves the model, runs the script with the model's path
-(`Argv[1]`), and reads the model again, with whatever the script did. If
+`house.glb`. F5 saves the model, runs the script in the model's folder
+with the model's path (`Argv[1]`), as running it there with `cabby` would,
+and reads the model again, with whatever the script did (to its bones and
+animations too). If
 the script fails, the model is as it was. (`cabby` is run by name; set
 `CABBY` to where it is, if it isn't found.) `tests/grow.cby` is one.
 
@@ -204,6 +225,15 @@ Distances are in metres, y is up and -z is forward, as in the world
 library. A `.glb` is turned round as it's written and read (its front is
 +z, as Blender's is), so what's in front in Kiln is in front in a game, and
 in Blender.
+
+A `.glb` from another program (Blender, Mixamo, Sketchfab) is read with
+each node's place, turn and size (and its parents'), so each part is
+where it's drawn there; a skinned part's corners where its bones put them
+at rest; its bones where its joints are (each one's tail at the bone
+after it, or along its own y); and its animations' turns, and moves, as
+Kiln's bones have them (turned from rest), so they play as they did
+there. Each bone's moves (a walk's hips going up and down) are kept and
+written again; Kiln keys only turns.
 
 ### A scene
 
@@ -260,7 +290,7 @@ which bones move each corner, and how much.
 | Member | What it is, or does |
 |---|---|
 | `int S.add_bone const str &Name, int Parent, const point3 &Head, const point3 &Tail` | A bone from Head to Tail, at rest, in the scene, hanging from Parent (-1: none): its number. |
-| `B.Name`, `B.Parent`, `B.Head`, `B.Tail`, `B.Turn` | A bone's name, parent, ends at rest, and its pose: a `quat`, turned from rest round its head. |
+| `B.Name`, `B.Parent`, `B.Head`, `B.Tail`, `B.Turn`, `B.Move` | A bone's name, parent, ends at rest, and its pose: a `quat`, turned from rest round its head, and how far its head's moved from where its parent puts it. |
 | `void S.skin int Part` | Automatic weights: each corner moved by the two nearest bones, the nearer more. |
 | `bool P.skinned` | Whether a part has a weight for each corner. |
 | `list point3 S.posed_points int Part` | Its corners, as the bones have them now. |
@@ -269,6 +299,7 @@ which bones move each corner, and how much.
 | `int S.action_named const str &Name` | The animation called that (made, if it isn't there): its number. |
 | `void A.set_key int Bone, double Time, const quat &Turn`, `quat A.turn_at int Bone, double Time, const quat &As`, `double A.length` | A key; a bone's turn at a time, between keys; and the last key's time. |
 | `void S.pose_at int Action, double Time` | The bones posed as the animation has them then. |
+| `list move_key A.Moves`, `point3 A.move_at int Bone, double Time, const point3 &As` | An animation's moves (from a file), and a bone's move at a time. |
 
 Turns are quaternions: `quat_turn "z", 90` is 90 degrees round z (as
 `turn_points` turns), `quat_times A, B` is B and then A, `quat_apply Q, P`

@@ -16,8 +16,12 @@ use images
 use bytes
 
 const double PICK = 14             // pixels: how near the mouse a corner, edge or face is, to choose it
-const double DOT = 0.045            // a corner's dot, in edit mode, metres across
-const double WIRE = 0.012           // an edge's line
+const double DRAG = 4               // pixels: how far the mouse goes, the button held, for a drag (not a click)
+const str BAND_COLOR = "#ff8c1a"    // the box dragged to choose what's in it: its edges
+const str BAND_FILL = "#ff8c1a1c"   // and inside
+const double DOT = 7                // a corner's dot, in edit mode, pixels across (whatever the zoom)
+const double WIRE = 1.6             // an edge's line, pixels thick
+const double BONE = 4               // a bone's line, pixels thick (its knob, twice that)
 const str CHOSEN = "#ff8c1a"        // what's chosen, orange as Blender's
 const str LINES = "#1d1d1d"
 const double FPS = 24                // the animation's frames a second
@@ -51,12 +55,30 @@ object kiln_editor : world.window {
 	                                // until it is, saving asks where, not over untitled.glb
 	str AfterSaving                 // what to do once it's saved where it's asked ("script": F5)
 	int Current                     // the part being looked after (-1: none)
+	list int Others                 // in object mode, more parts chosen with it (moved, turned and scaled with it)
+	list part WasOthers             // (and as they were, while they follow the mouse)
+	str Tool                        // the tool chosen with its button ("move", "turn", "scale", "bone_tail",
+	                                // "pose_turn"): a drag in the view uses it ("": none, a drag chooses)
+	bool DragTool                   // what follows the mouse is a drag's: letting go is done
+	bool Pressed                    // the left button down in the view: a click, or a drag (a box)
+	bool PressMore                  // (with Shift)
+	double PressX                   // where
+	double PressY
+	bool Banding                    // a box being dragged, to choose what's in it
+	list world.panel Band           // it: inside, and its four edges
 	str Mode                        // "object" or "edit"
 	str Select                      // in edit mode, choosing "point", "edge" or "face"
 	list int Points                 // the corners chosen (edit mode), in the order they were
 	list int Faces                  // the faces chosen
 	list world.shape Shown          // each part, drawn
 	list world.shape Marks          // the edges and corners drawn over the part being edited
+	list int MarksOf                // (each one's part)
+	double MarksPx                  // (the metres a pixel was, when they were made)
+	list world.shape Floor          // the grid
+	double FloorStep                // its squares, metres across
+	double FloorPx
+	double FloorX                   // its middle
+	double FloorZ
 	list int Edges                  // its edges (pairs of corners): kept while it follows the mouse
 	int EdgesOf                     // (the part they're of)
 	str SizeWords                   // how big the part chosen is, in words
@@ -151,6 +173,7 @@ object kiln_editor : world.window {
 	bool Dragged                    // a drag (of the view) began off the toolbars
 	str Grip                        // "pan", "turn" or "zoom": a drag begun on that view button
 	list world.shape Rig            // the bones, drawn
+	double RigPx                    // (the metres a pixel was, when they were)
 	int Bone                        // the bone chosen (-1: none)
 	double Time                     // the animation's time, in seconds (pose mode)
 	bool Playing                    // the animation playing
@@ -181,16 +204,89 @@ object kiln_editor : world.window {
 
 	// ---- the scene, drawn
 
-	// a grid on the ground, a metre a square, and the x (red) and z
-	// (blue) axes through the middle
-	void add_floor {
-		for I in -5 to 5 {
-			str Color = I == 0 ? "#7a7a80" : "#55555a"
-			add_line I, 0, -5, I, 0, 5, 0.008, Color
-			add_line -5, 0, I, 5, 0, I, 0.008, Color
+	// how many metres a pixel is, where the view looks (the camera's 60
+	// degrees, top to bottom, Away from it): what's drawn a size on the
+	// screen, whatever the zoom, is this many pixels times it
+	double per_pixel const {
+		return 2 * Away * tan(30 * HALF_TURN / 180) / greater(height, 1)
+	}
+
+	// the grid's squares: 1 m, or 10 cm, 1 cm, 1 mm zoomed in (10 m, 100 m
+	// zoomed out), as near as they are, at least 24 pixels across
+	double grid_step const {
+		double Step = 0.001
+		while Step < 24 * per_pixel && Step < 1000 {
+			Step *= 10
 		}
-		add_line -5, 0.002, 0, 5, 0.002, 0, 0.016, "#d04040"
-		add_line 0, 0.002, -5, 0, 0.002, 5, 0.016, "#4060d0"
+		return Step
+	}
+
+	// a grid on the ground, around where the view looks: its squares
+	// (grid_step), every tenth line brighter, and the x (red) and z (blue)
+	// axes; lines the same few pixels thick on the screen, whatever the zoom
+	void add_floor {
+		for Shape in Floor {
+			Shape.remove
+		}
+		Floor.clear
+		double G = grid_step
+		double Px = per_pixel
+		FloorStep = G
+		FloorPx = Px
+		FloorX = round(LookX / (10 * G)) * 10 * G
+		FloorZ = round(LookZ / (10 * G)) * 10 * G
+		int N = 60                      // (lines each way from the middle)
+		double Far = N * G
+		list double Minor
+		list int MinorTris
+		list double Major
+		list int MajorTris
+		for I in -N to N {
+			double At = I * G
+			bool Ten = ((I + 10000) % 10) == 0
+			for Way in 2 {
+				point3 A = Way == 0 ? point3{FloorX + At, 0, FloorZ - Far} : point3{FloorX - Far, 0, FloorZ + At}
+				point3 B = Way == 0 ? point3{FloorX + At, 0, FloorZ + Far} : point3{FloorX + Far, 0, FloorZ + At}
+				if Ten {
+					add_bar Major, MajorTris, A, B, 1.4 * Px
+				} else {
+					add_bar Minor, MinorTris, A, B, Px
+				}
+			}
+		}
+		world.shape Made1 = add_mesh Minor, MinorTris, "#46464b", 0, 0, 0
+		Floor.add Made1
+		world.shape Made2 = add_mesh Major, MajorTris, "#606068", 0, 0, 0
+		Floor.add Made2
+		list double Axes
+		list int AxesTris
+		add_bar Axes, AxesTris, point3{FloorX - Far, 0.0005, 0}, point3{FloorX + Far, 0.0005, 0}, 2 * Px
+		world.shape Made3 = add_mesh Axes, AxesTris, "#d04040", 0, 0, 0
+		Floor.add Made3
+		list double Zs
+		list int ZsTris
+		add_bar Zs, ZsTris, point3{0, 0.0005, FloorZ - Far}, point3{0, 0.0005, FloorZ + Far}, 2 * Px
+		world.shape Made4 = add_mesh Zs, ZsTris, "#4060d0", 0, 0, 0
+		Floor.add Made4
+	}
+
+	// the zoom or where the view looks changed: the grid, and the marks, made
+	// again if they'd be too thick or thin on the screen now, or the grid's
+	// edge too near
+	void sizes_to_zoom {
+		double Px = per_pixel
+		double G = grid_step
+		bool Far = fabs(LookX - FloorX) > 30 * FloorStep || fabs(LookZ - FloorZ) > 30 * FloorStep
+		if G != FloorStep || Far || Px > FloorPx * 1.25 || Px < FloorPx / 1.25 {
+			add_floor
+			show_words
+		}
+		if Marks.length > 0 && (Px > MarksPx * 1.25 || Px < MarksPx / 1.25) {
+			show_marks
+		}
+		if Rig.length > 0 && (Px > RigPx * 1.25 || Px < RigPx / 1.25) {
+			show_bones
+		}
 	}
 
 	// every part drawn again, and the marks over the one being edited
@@ -255,7 +351,8 @@ object kiln_editor : world.window {
 			Mark.remove
 		}
 		Rig.clear
-		double Thick = Mode == "bones" || Mode == "pose" ? 0.04 : 0.022
+		double Thick = (Mode == "bones" || Mode == "pose" ? BONE : BONE * 0.55) * per_pixel   // (the same on the screen, whatever the zoom)
+		RigPx = per_pixel
 		for B in S.Bones.length {
 			point3 H = S.posed_head((int)B)
 			point3 T = S.posed_by((int)B, S.Bones[B].Tail)
@@ -274,21 +371,31 @@ object kiln_editor : world.window {
 		if Current < 0 {
 			return
 		}
-		if moving_whole && !(S.Parts[Current].skinned && S.posed) {
-			double X = S.Parts[Current].AtX     // (the part moved whole: its shapes moved, not made again)
-			double Y = S.Parts[Current].AtY
-			double Z = S.Parts[Current].AtZ
-			Shown[Current].move_to X, Y, Z
-			for Mark in Marks {
-				Mark.move_to X, Y, Z
+		bool Posed = false
+		for I in chosen_parts {
+			Posed = Posed || (S.Parts[I].skinned && S.posed)
+		}
+		if moving_whole && !Posed {
+			for I in chosen_parts {     // (the parts moved whole: their shapes moved, not made again)
+				Shown[I].move_to S.Parts[I].AtX, S.Parts[I].AtY, S.Parts[I].AtZ
+			}
+			for K in Marks.length {
+				int I = MarksOf[K]
+				Marks[K].move_to S.Parts[I].AtX, S.Parts[I].AtY, S.Parts[I].AtZ
 			}
 			return
 		}
-		list double Points3
-		list int Tris
-		drawn_triangles Current, Points3, Tris
-		Shown[Current].set_mesh Points3, Tris
-		Shown[Current].move_to S.Parts[Current].AtX, S.Parts[Current].AtY, S.Parts[Current].AtZ
+		list int Drawn = {Current}
+		if Mode == "object" {
+			Drawn = chosen_parts
+		}
+		for I in Drawn {
+			list double Points3
+			list int Tris
+			drawn_triangles I, Points3, Tris
+			Shown[I].set_mesh Points3, Tris
+			Shown[I].move_to S.Parts[I].AtX, S.Parts[I].AtY, S.Parts[I].AtZ
+		}
 		show_marks
 	}
 
@@ -306,14 +413,33 @@ object kiln_editor : world.window {
 			Mark.remove
 		}
 		Marks.clear
+		MarksOf.clear
 		if Current < 0 || Mode == "bones" || Mode == "pose" || Mode == "photos" {
 			return
 		}
-		part P = S.Parts[Current].copy
+		MarksPx = per_pixel
+		list int Also = Others.copy
+		if Mode != "object" {
+			Also.clear                  // (editing: the one part's)
+		}
+		for I in Also {
+			if I < S.Parts.length {
+				list int Its = S.Parts[I].edges
+				marks_of I, Its
+			}
+		}
 		if Doing == "" || EdgesOf != Current {
-			Edges = P.edges             // (following the mouse, the faces are as they were)
+			Edges = S.Parts[Current].edges      // (following the mouse, the faces are as they were)
 			EdgesOf = Current
 		}
+		list int Its = Edges.copy
+		marks_of Current, Its
+	}
+
+	// part I's marks (its Edges, pairs of corners)
+	void marks_of int I, const list int &Edges {
+		double Px = MarksPx             // (a metre's this many pixels, where the view looks: marks the same size on screen)
+		part P = S.Parts[I].copy
 		list bool Lit
 		for C in P.Points.length {
 			Lit.add Mode == "object"    // (the whole part, chosen)
@@ -333,32 +459,34 @@ object kiln_editor : world.window {
 			int A = Edges[2 * I]
 			int B = Edges[2 * I + 1]
 			if Lit[A] && Lit[B] {
-				add_bar Bright, BrightTris, P.Points[A], P.Points[B], WIRE
+				add_bar Bright, BrightTris, P.Points[A], P.Points[B], WIRE * Px
 			} else {
-				add_bar Dark, DarkTris, P.Points[A], P.Points[B], WIRE
+				add_bar Dark, DarkTris, P.Points[A], P.Points[B], WIRE * Px
 			}
 		}
 		if Mode == "edit" && Select != "face" {
 			for C in P.Points.length {
 				if Lit[C] {
-					add_cube Bright, BrightTris, P.Points[C], DOT
+					add_cube Bright, BrightTris, P.Points[C], DOT * Px
 				} else {
-					add_cube Dark, DarkTris, P.Points[C], DOT
+					add_cube Dark, DarkTris, P.Points[C], DOT * Px
 				}
 			}
 		}
 		if Mode == "edit" {
 			for F in Faces {
-				add_cube Bright, BrightTris, P.middle_of(P.Faces[F]), DOT * 1.5
+				add_cube Bright, BrightTris, P.middle_of(P.Faces[F]), DOT * 1.5 * Px
 			}
 		}
 		if DarkTris.length > 0 {
 			world.shape Lines = add_mesh Dark, DarkTris, LINES, P.AtX, P.AtY, P.AtZ
 			Marks.add Lines
+			MarksOf.add I
 		}
 		if BrightTris.length > 0 {
 			world.shape Chosen = add_mesh Bright, BrightTris, CHOSEN, P.AtX, P.AtY, P.AtZ
 			Marks.add Chosen
+			MarksOf.add I
 		}
 	}
 
@@ -493,7 +621,7 @@ object kiln_editor : world.window {
 				Line += ", " + size_of(Points)
 			}
 		}
-		Line += "  |  grid: 1 m squares"
+		Line += "  |  grid: " + grid_words + " squares"
 		Top.set_text Line
 		if Adding {
 			Help.set_text "Add: click a shape, or 1 to 6  (Escape: none)"
@@ -515,6 +643,11 @@ object kiln_editor : world.window {
 			Dot.set_round 3.5
 			Dot.set_visible false
 			SnapDots.add Dot
+		}
+		for I in 5 {
+			world.panel Side = add_panel 0, 0, 1, 1, I == 0 ? BAND_FILL : BAND_COLOR
+			Side.set_visible false
+			Band.add Side
 		}
 		Header = add_panel 0, 0, width, BAR, BAR_COLOR
 		Footer = add_panel 0, height - FOOT, width, FOOT, BAR_COLOR
@@ -742,7 +875,7 @@ object kiln_editor : world.window {
 	}
 
 	bool is_on const str &Name const {
-		if Name == Mode {
+		if Name == Mode || (Name == Tool && tool_here(Name)) {
 			return true
 		} else if Name == "points" || Name == "edges" || Name == "faces" {
 			return Name == Select + "s"
@@ -908,6 +1041,8 @@ object kiln_editor : world.window {
 			choose_by "edge"
 		} else if Name == "faces" {
 			choose_by "face"
+		} else if Name == "all" && Mode == "object" {
+			all_parts_or_none
 		} else if Name == "all" {
 			all_or_none
 		} else if Name == "extrude" {
@@ -1007,6 +1142,10 @@ object kiln_editor : world.window {
 		}
 		if Adding {
 			choose_shape
+		} else if Banding {
+			follow_band
+		} else if Pressed {
+			follow_press
 		} else if Doing == "tail" {
 			follow_tail
 		} else if Doing == "pose" {
@@ -1120,6 +1259,9 @@ object kiln_editor : world.window {
 		double Up = Pitch * HALF_TURN / 180
 		move_camera_to LookX + Away * cos(Up) * sin(A), LookY + Away * sin(Up), LookZ + Away * cos(Up) * cos(A)
 		point_camera_at LookX, LookY, LookZ
+		if Floor.length > 0 {
+			sizes_to_zoom
+		}
 	}
 
 	// a tool's icon (some share another's)
@@ -2027,6 +2169,7 @@ object kiln_editor : world.window {
 		}
 		scene Read = load_glb Chosen
 		S = Read
+		Others.clear
 		Path = Chosen.copy
 		Named = true
 		SavedAt = S.Changes
@@ -2489,9 +2632,9 @@ object kiln_editor : world.window {
 		if key_press("mouse left") && !key_hold("alt") {
 			int I = button_at_mouse
 			if I >= 0 {
-				act Bar[I].Name.copy
+				press_button Bar[I].Name.copy
 			} else if !on_toolbars {
-				click Shift
+				press_view Shift
 			}
 		} else if Ctrl && Shift && key_press("s") {
 			act "save_as"
@@ -2537,6 +2680,8 @@ object kiln_editor : world.window {
 			act "color"
 		} else if Mode == "edit" {
 			edit_keys
+		} else if key_press "a" {
+			act "all"
 		}
 	}
 
@@ -2570,12 +2715,22 @@ object kiln_editor : world.window {
 			return
 		}
 		if Mode == "object" {
-			int Was = Current
-			Current = part_at_mouse
-			if Current != Was {
-				show_marks
-				show_words
+			int Hit = part_at_mouse
+			if !More {
+				Others.clear
+				Current = Hit
+			} else if Hit >= 0 && Hit == Current {
+				Current = Others.length > 0 ? Others.take_last : -1   // (Shift-click on it again: not chosen)
+			} else if Hit >= 0 && Others.contains(Hit) {
+				Others.remove_at (int)Others.find(Hit)
+			} else if Hit >= 0 {
+				if Current >= 0 {
+					Others.add Current
+				}
+				Current = Hit
 			}
+			show_marks
+			show_words
 			return
 		}
 		if Mode == "photos" || Current < 0 {
@@ -2606,6 +2761,262 @@ object kiln_editor : world.window {
 		show_words
 	}
 
+	// ---- the left button in the view: a click chooses; a drag draws a box,
+	// choosing what's in it, or (a tool chosen, and the drag begun on
+	// something) uses the tool on it
+
+	// a button: a tool's chooses it (a drag in the view uses it; its key
+	// still uses it at once), or another's does what it does
+	void press_button const str &Name {
+		if Name == "move" || Name == "turn" || Name == "scale" || Name == "bone_tail" || Name == "pose_turn" {
+			hide_hint
+			Rested = HINT_AFTER
+			if Tool == Name {
+				Tool = ""
+				say_done "no tool: a click chooses, a drag chooses what's in its box"
+			} else {
+				Tool = Name.copy
+				say_done tool_label(Name) + ": drag in the view (on what's chosen, or something to choose)"
+			}
+			return
+		}
+		act Name
+	}
+
+	str tool_label const str &Name const {
+		for T in all_tools {
+			if T.Name == Name {
+				return T.Label.copy
+			}
+		}
+		return Name.copy
+	}
+
+	// the tool chosen is one for this mode
+	bool tool_here const str &Name const {
+		if Mode == "object" || Mode == "edit" {
+			return Name == "move" || Name == "turn" || Name == "scale"
+		} else if Mode == "bones" {
+			return Name == "bone_tail"
+		} else if Mode == "pose" {
+			return Name == "pose_turn"
+		}
+		return false
+	}
+
+	void press_view bool More {
+		PressX = mouse_x
+		PressY = mouse_y
+		PressMore = More
+		if Tool != "" && tool_here(Tool) && use_tool_at_mouse(More) {
+			return
+		}
+		Pressed = true
+	}
+
+	// a drag begun on something, with a tool: that, chosen (if it wasn't),
+	// follows the mouse, until the button's let go
+	bool use_tool_at_mouse bool More {
+		if Mode == "bones" || Mode == "pose" {
+			int B = bone_at_mouse
+			if B < 0 {
+				return false
+			}
+			Bone = B
+			show_bones
+			act_on_bones Tool.copy
+			DragTool = Doing != ""
+			return true
+		}
+		if Mode == "object" {
+			int P = part_at_mouse
+			if P < 0 {
+				return false
+			}
+			if P != Current && !Others.contains(P) {
+				click More
+			}
+		} else {
+			if Current < 0 {
+				return false
+			}
+			bool Hit = false
+			bool Chosen = false
+			if Select == "point" {
+				int C = point_at_mouse
+				Hit = C >= 0
+				Chosen = Hit && Points.contains(C)
+			} else if Select == "edge" {
+				list int Edge = edge_at_mouse
+				Hit = Edge.length == 2
+				Chosen = Hit && Points.contains(Edge[0]) && Points.contains(Edge[1])
+			} else {
+				int F = face_at_mouse
+				Hit = F >= 0
+				Chosen = Hit && Faces.contains(F)
+			}
+			if !Hit {
+				return false
+			}
+			if !Chosen {
+				click More
+			}
+		}
+		act Tool.copy
+		DragTool = Doing != ""
+		return true
+	}
+
+	// the button held, after a press in the view: let go where it was
+	// pressed, a click; dragged away, a box (object and edit mode)
+	void follow_press {
+		double Dx = mouse_x - PressX
+		double Dy = mouse_y - PressY
+		if !key_hold "mouse left" {
+			Pressed = false
+			click PressMore
+		} else if Dx * Dx + Dy * Dy > DRAG * DRAG && (Mode == "object" || (Mode == "edit" && Current >= 0)) {
+			Pressed = false
+			Banding = true
+			show_band
+		}
+	}
+
+	// the box, from where it was pressed to the mouse: let go, what's in
+	// it is chosen (with Shift, as well as what was)
+	void follow_band {
+		show_band
+		if key_hold "mouse left" {
+			return
+		}
+		Banding = false
+		for Side in Band {
+			Side.set_visible false
+		}
+		double X0 = PressX < mouse_x ? PressX : mouse_x
+		double X1 = PressX > mouse_x ? PressX : mouse_x
+		double Y0 = PressY < mouse_y ? PressY : mouse_y
+		double Y1 = PressY > mouse_y ? PressY : mouse_y
+		if Mode == "object" {
+			if !PressMore {
+				Current = -1
+				Others.clear
+			}
+			for I in S.Parts.length {
+				point3 M = S.Parts[I].middle_of S.Parts[I].all_points
+				if in_band(M.X + S.Parts[I].AtX, M.Y + S.Parts[I].AtY, M.Z + S.Parts[I].AtZ, X0, Y0, X1, Y1) && I != Current && !Others.contains((int)I) {
+					if Current >= 0 {
+						Others.add Current
+					}
+					Current = (int)I
+				}
+			}
+			say_done count(Others.length + (Current >= 0 ? 1 : 0), "part") + " chosen"
+		} else if Current >= 0 {
+			if !PressMore {
+				Points.clear
+				Faces.clear
+			}
+			part P = S.Parts[Current].copy
+			list bool Inside
+			for C in P.Points.length {
+				point3 W = world_of P, (int)C
+				Inside.add in_band(W.X, W.Y, W.Z, X0, Y0, X1, Y1)
+			}
+			if Select == "face" {
+				for F in P.Faces.length {
+					point3 M = P.middle_of P.Faces[F]
+					if in_band(M.X + P.AtX, M.Y + P.AtY, M.Z + P.AtZ, X0, Y0, X1, Y1) && !Faces.contains((int)F) {
+						toggle_face (int)F
+					}
+				}
+			} else if Select == "edge" {
+				list int Pairs = P.edges
+				for I in Pairs.length / 2 {
+					int A = Pairs[2 * I]
+					int B = Pairs[2 * I + 1]
+					if Inside[A] && Inside[B] {
+						if !Points.contains(A) {
+							Points.add A
+						}
+						if !Points.contains(B) {
+							Points.add B
+						}
+					}
+				}
+			} else {
+				for C in P.Points.length {
+					if Inside[C] && !Points.contains((int)C) {
+						Points.add (int)C
+					}
+				}
+			}
+		}
+		show_marks
+		show_words
+	}
+
+	// a place in the scene is in the box, on the window (and in front of
+	// the camera)
+	bool in_band double X, double Y, double Z, double X0, double Y0, double X1, double Y1 const {
+		double Sx = screen_x X, Y, Z
+		double Sy = screen_y X, Y, Z
+		if Sx < 0 && Sy < 0 {
+			return false
+		}
+		return Sx >= X0 && Sx <= X1 && Sy >= Y0 && Sy <= Y1
+	}
+
+	void show_band {
+		double X = PressX < mouse_x ? PressX : mouse_x
+		double Y = PressY < mouse_y ? PressY : mouse_y
+		double W = fabs(mouse_x - PressX) + 1
+		double H = fabs(mouse_y - PressY) + 1
+		Band[0].move_to X, Y
+		Band[0].set_size W, H
+		Band[1].move_to X, Y
+		Band[1].set_size W, 1
+		Band[2].move_to X, Y + H - 1
+		Band[2].set_size W, 1
+		Band[3].move_to X, Y
+		Band[3].set_size 1, H
+		Band[4].move_to X + W - 1, Y
+		Band[4].set_size 1, H
+		for Side in Band {
+			Side.set_visible true
+		}
+	}
+
+	// in object mode, every part chosen; or, all of them chosen, none
+	void all_parts_or_none {
+		bool All = S.Parts.length > 0 && Others.length + 1 == S.Parts.length
+		Others.clear
+		Current = -1
+		if !All {
+			for I in S.Parts.length {
+				if Current >= 0 {
+					Others.add Current
+				}
+				Current = (int)I
+			}
+		}
+		say_done count(Others.length + (Current >= 0 ? 1 : 0), "part") + " chosen"
+		show_marks
+		show_words
+	}
+
+	// the parts chosen (in object mode): the one looked after, and the rest
+	list int chosen_parts const {
+		list int All
+		if Current >= 0 {
+			All.add Current
+		}
+		for I in Others {
+			All.add I
+		}
+		return All
+	}
+
 	void toggle_point int C {
 		if Points.contains C {
 			Points.remove_at (int)Points.find(C)
@@ -2633,18 +3044,57 @@ object kiln_editor : world.window {
 		}
 	}
 
-	// the part whose drawn shape is under the mouse (-1: none)
+	// the part whose drawn shape is under the mouse, the nearest (-1:
+	// none): each face's triangles, on the window, with the mouse in one
 	int part_at_mouse const {
-		if !mouse_on_shape {
-			return -1
-		}
-		world.shape Hit = shape_at_mouse
-		for I in Shown.length {
-			if Shown[I].same_as Hit {
-				return (int)I
+		double A = Yaw * HALF_TURN / 180
+		double Up = Pitch * HALF_TURN / 180
+		point3 Ahead = {-cos(Up) * sin(A), -sin(Up), -cos(Up) * cos(A)}   // (the way the camera looks)
+		double Mx = mouse_x
+		double My = mouse_y
+		int Best = -1
+		double Nearest = 1e300
+		for I in S.Parts.length {
+			list point3 Points = S.Parts[I].Points.copy
+			if Mode != "edit" && S.Parts[I].skinned && S.posed {
+				Points = S.posed_points((int)I)
+			}
+			list double Xs
+			list double Ys
+			list double Far
+			for P in Points {
+				double X = P.X + S.Parts[I].AtX
+				double Y = P.Y + S.Parts[I].AtY
+				double Z = P.Z + S.Parts[I].AtZ
+				Xs.add screen_x(X, Y, Z)
+				Ys.add screen_y(X, Y, Z)
+				Far.add (X - LookX) * Ahead.X + (Y - LookY) * Ahead.Y + (Z - LookZ) * Ahead.Z
+			}
+			for Face in S.Parts[I].Faces {
+				for K in 1 to Face.length - 2 {
+					int P0 = Face[0]
+					int P1 = Face[K]
+					int P2 = Face[K + 1]
+					if (Xs[P0] < 0 && Ys[P0] < 0) || (Xs[P1] < 0 && Ys[P1] < 0) || (Xs[P2] < 0 && Ys[P2] < 0) {
+						continue            // (behind the camera)
+					}
+					double D1 = (Mx - Xs[P1]) * (Ys[P0] - Ys[P1]) - (Xs[P0] - Xs[P1]) * (My - Ys[P1])
+					double D2 = (Mx - Xs[P2]) * (Ys[P1] - Ys[P2]) - (Xs[P1] - Xs[P2]) * (My - Ys[P2])
+					double D3 = (Mx - Xs[P0]) * (Ys[P2] - Ys[P0]) - (Xs[P2] - Xs[P0]) * (My - Ys[P0])
+					bool Below = D1 < 0 || D2 < 0 || D3 < 0
+					bool Above = D1 > 0 || D2 > 0 || D3 > 0
+					if Below && Above {
+						continue            // (the mouse isn't in it)
+					}
+					double Depth = (Far[P0] + Far[P1] + Far[P2]) / 3
+					if Depth < Nearest {
+						Nearest = Depth
+						Best = (int)I
+					}
+				}
 			}
 		}
-		return -1
+		return Best
 	}
 
 	// how far a place in the scene is from the mouse, on the window (a
@@ -2758,8 +3208,50 @@ object kiln_editor : world.window {
 		FromX = mouse_x
 		FromY = mouse_y
 		Middle = S.Parts[Current].middle_of moving
+		WasOthers.clear
+		if Mode == "object" && Others.length > 0 {
+			// (more parts: turned and scaled round the middle of them all,
+			// as a place in Current's)
+			double Lo[3] = {1e300, 1e300, 1e300}
+			double Hi[3] = {-1e300, -1e300, -1e300}
+			for I in chosen_parts {
+				part P = S.Parts[I].copy
+				for C in P.Points.length {
+					point3 W = world_of P, (int)C
+					double At[3] = {W.X, W.Y, W.Z}
+					for K in 3 {
+						Lo[K] = Lo[K] < At[K] ? Lo[K] : At[K]
+						Hi[K] = Hi[K] > At[K] ? Hi[K] : At[K]
+					}
+				}
+				if I != Current {
+					WasOthers.add P
+				}
+			}
+			Middle = point3{(Lo[0] + Hi[0]) / 2 - Was.AtX, (Lo[1] + Hi[1]) / 2 - Was.AtY, (Lo[2] + Hi[2]) / 2 - Was.AtZ}
+		}
 		anchor_at_mouse
 		show_words
+	}
+
+	// the other parts chosen as they were before they followed the mouse
+	void put_others_back {
+		for K in WasOthers.length {
+			if K < Others.length && Others[K] < S.Parts.length {
+				if moving_whole {
+					S.Parts[Others[K]].AtX = WasOthers[K].AtX
+					S.Parts[Others[K]].AtY = WasOthers[K].AtY
+					S.Parts[Others[K]].AtZ = WasOthers[K].AtZ
+				} else {
+					S.Parts[Others[K]] = WasOthers[K].copy
+				}
+			}
+		}
+	}
+
+	// Middle, as a place in part I (Current's, in the scene, less I's place)
+	point3 middle_in int I const {
+		return point3{Middle.X + S.Parts[Current].AtX - S.Parts[I].AtX, Middle.Y + S.Parts[Current].AtY - S.Parts[I].AtY, Middle.Z + S.Parts[Current].AtZ - S.Parts[I].AtZ}
 	}
 
 	// the corner of what's moving nearest the mouse, where it is now: a
@@ -2802,6 +3294,7 @@ object kiln_editor : world.window {
 		} else {
 			S.Parts[Current] = Was.copy
 		}
+		put_others_back
 		double Dx = mouse_x - FromX
 		double Dy = mouse_y - FromY
 		if Doing == "move" {
@@ -2813,15 +3306,18 @@ object kiln_editor : world.window {
 		}
 		show_current
 		show_words
-		if key_press("mouse left") || key_press("enter") {
+		if key_press("mouse left") || key_press("enter") || (DragTool && !key_hold("mouse left")) {
 			str Done = amount_text
+			DragTool = false
 			Doing = ""
 			hide_snaps
 			say_done Done
 			show_all
 		} else if key_press("escape") || key_press("mouse right") {
 			S.Parts[Current] = Was.copy
+			put_others_back
 			S.undo
+			DragTool = false
 			Doing = ""
 			hide_snaps
 			say_done "put back"
@@ -2835,9 +3331,11 @@ object kiln_editor : world.window {
 		point3 Way = snapped mouse_way(Dx, Dy), Anchor, -1
 		Moved = Way
 		if Mode == "object" {
-			S.Parts[Current].AtX += Way.X
-			S.Parts[Current].AtY += Way.Y
-			S.Parts[Current].AtZ += Way.Z
+			for I in chosen_parts {
+				S.Parts[I].AtX += Way.X
+				S.Parts[I].AtY += Way.Y
+				S.Parts[I].AtZ += Way.Z
+			}
 		} else {
 			S.Parts[Current].move_points Points, Way.X, Way.Y, Way.Z
 		}
@@ -2893,7 +3391,13 @@ object kiln_editor : world.window {
 		if snap_target Target, Skip {
 			return along_axis point3{Target.X - From.X, Target.Y - From.Y, Target.Z - From.Z}
 		}
-		return point3{to_step(Way.X, SNAP_STEP), to_step(Way.Y, SNAP_STEP), to_step(Way.Z, SNAP_STEP)}
+		// nothing near: onto the grid's lines (its squares as they're drawn
+		// now: finer, zoomed in), each way it's moving
+		double G = grid_step
+		double X = fabs(Way.X) > 0.0000001 ? to_step(From.X + Way.X, G) - From.X : 0
+		double Y = fabs(Way.Y) > 0.0000001 ? to_step(From.Y + Way.Y, G) - From.Y : 0
+		double Z = fabs(Way.Z) > 0.0000001 ? to_step(From.Z + Way.Z, G) - From.Z : 0
+		return point3{X, Y, Z}
 	}
 
 	double to_step double V, double Step const {
@@ -3001,11 +3505,6 @@ object kiln_editor : world.window {
 				Places.add S.Bones[B].Tail
 			}
 		}
-		for Gx in -5 to 5 {
-			for Gz in -5 to 5 {
-				Places.add point3{Gx, 0, Gz}
-			}
-		}
 		return Places
 	}
 
@@ -3021,6 +3520,17 @@ object kiln_editor : world.window {
 		double Far = sqrt Moved.X * Moved.X + Moved.Y * Moved.Y + Moved.Z * Moved.Z
 		str Along = metres(Moved.X) + ", " + metres(Moved.Y) + ", " + metres(Moved.Z)
 		return "moved " + metres(Far) + " (" + Along.replace(" m,", ",") + ")"
+	}
+
+	// the grid's squares, in words: "1 m", "10 cm", "1 mm"
+	str grid_words const {
+		double G = grid_step
+		if G >= 1 {
+			return ((long)round(G)).text + " m"
+		} else if G >= 0.01 {
+			return ((long)round(G * 100)).text + " cm"
+		}
+		return ((long)round(G * 1000)).text + " mm"
 	}
 
 	// a length, to the centimetre: "1.25 m"
@@ -3069,6 +3579,12 @@ object kiln_editor : world.window {
 			Round = facing_axis
 		}
 		S.Parts[Current].turn_points moving, Round, Degrees, Middle
+		if Mode == "object" {
+			for I in Others {
+				list int All = S.Parts[I].all_points
+				S.Parts[I].turn_points All, Round, Degrees, middle_in(I)
+			}
+		}
 	}
 
 	// the axis most nearly towards the camera
@@ -3113,6 +3629,12 @@ object kiln_editor : world.window {
 			Ky = 1
 		}
 		S.Parts[Current].scale_points moving, Kx, Ky, Kz, Middle
+		if Mode == "object" {
+			for I in Others {
+				list int All = S.Parts[I].all_points
+				S.Parts[I].scale_points All, Kx, Ky, Kz, middle_in(I)
+			}
+		}
 	}
 
 	// ---- bones (rigging), and posing them (animation)
@@ -3216,7 +3738,14 @@ object kiln_editor : world.window {
 
 	// the bone whose middle is nearest the mouse
 	void choose_bone {
-		Bone = -1
+		Bone = bone_at_mouse
+		show_bones
+		show_words
+	}
+
+	// the bone whose middle is nearest the mouse (-1: none near)
+	int bone_at_mouse const {
+		int Best = -1
 		double Near = PICK * 2
 		for B in S.Bones.length {
 			point3 H = S.posed_head((int)B)
@@ -3224,11 +3753,10 @@ object kiln_editor : world.window {
 			double D = from_mouse 0.5 * (H.X + T.X), 0.5 * (H.Y + T.Y), 0.5 * (H.Z + T.Z)
 			if D < Near {
 				Near = D
-				Bone = (int)B
+				Best = (int)B
 			}
 		}
-		show_bones
-		show_words
+		return Best
 	}
 
 	void follow_from const str &What {
@@ -3338,7 +3866,8 @@ object kiln_editor : world.window {
 
 	// a click or Enter: done with following the mouse
 	bool finished {
-		if key_press("mouse left") || key_press("enter") {
+		if key_press("mouse left") || key_press("enter") || (DragTool && !key_hold("mouse left")) {
+			DragTool = false
 			Doing = ""
 			hide_snaps
 			show_all
@@ -3350,6 +3879,7 @@ object kiln_editor : world.window {
 	// Escape or the right button: as it was
 	bool put_back {
 		if key_press("escape") || key_press("mouse right") {
+			DragTool = false
 			Doing = ""
 			hide_snaps
 			return true
@@ -3467,9 +3997,18 @@ object kiln_editor : world.window {
 		}
 		S.keep
 		if Mode == "object" {
-			say_done "deleted " + S.Parts[Current].Name
-			S.Parts.remove_at Current
+			list int Gone = chosen_parts
+			Gone.sort
+			if Gone.length == 1 {
+				say_done "deleted " + S.Parts[Current].Name
+			} else {
+				say_done "deleted " + count(Gone.length, "part")
+			}
+			for K in Gone.length {
+				S.Parts.remove_at Gone[Gone.length - 1 - K]   // (the last first: the others' numbers stay)
+			}
 			Current = -1
+			Others.clear
 		} else if Select == "face" && Faces.length > 0 {
 			S.Parts[Current].delete_faces Faces
 			say_done "deleted " + count(Faces.length, "face")
@@ -3536,6 +4075,7 @@ object kiln_editor : world.window {
 			say_done "added " + New.Name
 			S.Parts.add New
 			Current = (int)S.Parts.length - 1
+			Others.clear
 		}
 		show_all
 	}
@@ -3560,12 +4100,20 @@ object kiln_editor : world.window {
 			return
 		}
 		S.keep
-		part New = S.Parts[Current].copy
-		New.Name = S.free_name New.Name
-		New.AtX += 1
-		say_done "copied to " + New.Name
-		S.Parts.add New
-		Current = (int)S.Parts.length - 1
+		list int Copied = chosen_parts
+		Others.clear
+		Current = -1
+		for I in Copied {
+			part New = S.Parts[I].copy
+			New.Name = S.free_name New.Name
+			New.AtX += 1
+			say_done Copied.length == 1 ? "copied to " + New.Name : "copied " + count(Copied.length, "part")
+			S.Parts.add New
+			if Current >= 0 {
+				Others.add Current
+			}
+			Current = (int)S.Parts.length - 1
+		}
 		show_all
 	}
 
@@ -3576,7 +4124,14 @@ object kiln_editor : world.window {
 		S.keep
 		list str Colors = PALETTE.split " "
 		int At = (int)Colors.find(S.Parts[Current].Color)
-		S.Parts[Current].Color = Colors[(At + 1) % Colors.length].copy
+		str Next = Colors[(At + 1) % Colors.length].copy
+		list int Colored = {Current}
+		if Mode == "object" {
+			Colored = chosen_parts
+		}
+		for I in Colored {
+			S.Parts[I].Color = Next.copy
+		}
 		say_done S.Parts[Current].Name + " is " + S.Parts[Current].Color
 		show_all
 	}
@@ -3586,6 +4141,7 @@ object kiln_editor : world.window {
 			if Current >= S.Parts.length {
 				Current = (int)S.Parts.length - 1
 			}
+			Others.clear
 			if Bone >= S.Bones.length {
 				Bone = -1               // (it was added since: it isn't there now)
 			}
@@ -3697,18 +4253,29 @@ object kiln_editor : world.window {
 		if shell.has "CABBY" {
 			Cabby = shell.get "CABBY"
 		}
-		list str Command = {Cabby, Script.copy, Path.copy}
+		// (run in the model's folder, as it would be run there by hand: a
+		// script that names its model, "house.glb", finds it)
+		str Here = directories.current
+		str Full = Path.starts_with("/") ? Path.copy : Here + "/" + Path
+		str Folder = folder_of_path Full
+		str FullScript = Full[0 to Full.length - 5] + ".cby"
+		list str Command = {Cabby, FullScript.copy, Full.copy}
+		if Folder != "" {
+			directories.change_to Folder
+		}
 		int Status = shell.program_status Command
+		directories.change_to Here
 		if Status != 0 {
-			say_done Script + " stopped (" + Status.text + "): the model's as it was"
+			str Why = Status == 127 ? " (is cabby where CABBY says, or on the PATH?)" : ""
+			say_done Script + " stopped (" + Status.text + ")" + Why + ": the model's as it was"
 			S.undo
 			return
 		}
 		scene Read = load_glb Path
-		S.Parts.clear
-		for P in Read.Parts {
-			S.Parts.add P.copy
-		}
+		Others.clear
+		S.Parts = Read.Parts.copy       // (all of it: what the script did to the bones and animations too)
+		S.Bones = Read.Bones.copy
+		S.Actions = Read.Actions.copy
 		Current = -1
 		Bone = -1
 		Mode = "object"

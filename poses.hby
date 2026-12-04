@@ -11,11 +11,6 @@ object kept_pose {
 	list str Bones                  // the bones' names
 	list quat Turns                 // and how each is turned, from rest
 
-	kept_pose copy const {
-		kept_pose Other = {.Name = Name.copy, .Bones = Bones.copy, .Turns = Turns.copy}
-		return Other
-	}
-
 	// as JSON, for the .kiln file: {"name": "fist", "bones": {"hand": [w, x, y, z], ...}}
 	json as_json const {
 		json Out = json.lookup

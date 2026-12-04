@@ -15,13 +15,9 @@ object photo {
 	str Picture                     // its file: a full path
 	double Across                   // its middle: along the view's right, in metres
 	double Up                       // and its up
-	double Width                    // how wide, in metres
-	double Aspect                   // how high, for each metre wide (the picture's shape)
-	double Fade                     // 1: as it is; less: fainter (over the background)
-
-	photo copy const {
-		return photo{View.copy, Picture.copy, Across, Up, Width, Aspect, Fade}
-	}
+	double Width = 4                // how wide, in metres
+	double Aspect = 1               // how high, for each metre wide (the picture's shape)
+	double Fade = 1                 // 1: as it is; less: fainter (over the background)
 
 	// where its middle is in the scene: behind the scene, from its view
 	point3 place const {

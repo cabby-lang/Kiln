@@ -185,10 +185,7 @@ object kiln_editor : world.window {
 	// (blue) axes through the middle
 	void add_floor {
 		for I in -5 to 5 {
-			str Color = "#55555a"
-			if I == 0 {
-				Color = "#7a7a80"
-			}
+			str Color = I == 0 ? "#7a7a80" : "#55555a"
 			add_line I, 0, -5, I, 0, 5, 0.008, Color
 			add_line -5, 0, I, 5, 0, I, 0.008, Color
 		}
@@ -258,17 +255,11 @@ object kiln_editor : world.window {
 			Mark.remove
 		}
 		Rig.clear
-		double Thick = 0.022
-		if Mode == "bones" || Mode == "pose" {
-			Thick = 0.04
-		}
+		double Thick = Mode == "bones" || Mode == "pose" ? 0.04 : 0.022
 		for B in S.Bones.length {
 			point3 H = S.posed_head((int)B)
 			point3 T = S.posed_by((int)B, S.Bones[B].Tail)
-			str Color = "#6f8fe6"
-			if B == Bone && (Mode == "bones" || Mode == "pose") {
-				Color = CHOSEN.copy
-			}
+			str Color = B == Bone && (Mode == "bones" || Mode == "pose") ? CHOSEN.copy : "#6f8fe6"
 			world.shape Line = add_line H.X, H.Y, H.Z, T.X, T.Y, T.Z, Thick, Color
 			world.shape Knob = add_box Thick * 2.2, Thick * 2.2, Thick * 2.2, Color, H.X, H.Y, H.Z
 			Line.set_glow true
@@ -483,10 +474,7 @@ object kiln_editor : world.window {
 		if Mode == "photos" {
 			Name = photo_words
 		}
-		str Called = Path.copy
-		if !Named {
-			Called = "(not saved yet)"
-		}
+		str Called = Named ? Path.copy : "(not saved yet)"
 		str Line = "Kiln  " + Called + "  |  " + Mode + " mode  |  " + Name
 		if Mode == "pose" {
 			Line += "  |  frame " + ((int)round(Time * FPS)).text + " (" + (round(Time * 100) / 100).text + " s)"
@@ -499,10 +487,7 @@ object kiln_editor : world.window {
 			}
 		}
 		if Mode == "edit" {
-			str Choosing = Select + "s"
-			if Select == "point" {
-				Choosing = "corners"
-			}
+			str Choosing = Select == "point" ? "corners" : Select + "s"
 			Line += "  |  choosing " + Choosing + "  |  " + count(Points.length, "corner") + ", " + count(Faces.length, "face") + " chosen"
 			if Points.length > 1 {
 				Line += ", " + size_of(Points)
@@ -1421,10 +1406,7 @@ object kiln_editor : world.window {
 					Shown = Shown[0 to Shown.length - 2]
 				}
 				RowNames[I].set_text Shown
-				double NameX = FileX + 50
-				if listing {
-					NameX = FileX + 26
-				}
+				double NameX = listing ? FileX + 26 : FileX + 50
 				RowNames[I].move_to NameX, Y + (ROW - 2 - RowNames[I].height) / 2
 				RowFolders[I].move_to FileX + 24, Y + 3
 				RowFiles[I].move_to FileX + 24, Y + 3
@@ -1456,10 +1438,7 @@ object kiln_editor : world.window {
 		} else {
 			NameChosen.set_visible false
 		}
-		int CancelAt = 1
-		if listing {
-			CancelAt = 2
-		}
+		int CancelAt = listing ? 2 : 1
 		CancelBack.move_to button_x(CancelAt), Fy
 		CancelText.move_to button_x(CancelAt) + (90 - CancelText.width) / 2, Fy + (30 - CancelText.height) / 2
 		MiddleBack.move_to button_x(1), Fy
@@ -1548,14 +1527,8 @@ object kiln_editor : world.window {
 		}
 		int A = lesser_int Mark, Cursor
 		int B = greater_int Mark, Cursor
-		str Before = ""
-		if A > 0 {
-			Before = BoxName[0 to A - 1]
-		}
-		str After = ""
-		if B < BoxName.length {
-			After = BoxName[B to BoxName.length - 1]
-		}
+		str Before = A > 0 ? BoxName[0 to A - 1] : ""
+		str After = B < BoxName.length ? BoxName[B to BoxName.length - 1] : ""
 		BoxName = Before + After
 		Cursor = A
 		Mark = A
@@ -1565,14 +1538,8 @@ object kiln_editor : world.window {
 	// text put in where typing goes, over what's chosen
 	void put_in const str &Text {
 		cut_chosen
-		str Before = ""
-		if Cursor > 0 {
-			Before = BoxName[0 to Cursor - 1]
-		}
-		str After = ""
-		if Cursor < BoxName.length {
-			After = BoxName[Cursor to BoxName.length - 1]
-		}
+		str Before = Cursor > 0 ? BoxName[0 to Cursor - 1] : ""
+		str After = Cursor < BoxName.length ? BoxName[Cursor to BoxName.length - 1] : ""
 		BoxName = Before + Text + After
 		Cursor += (int)Text.length
 		Mark = Cursor
@@ -1735,10 +1702,7 @@ object kiln_editor : world.window {
 			BoxSays.set_text "type a name first"
 			return
 		}
-		str Chosen = BoxFolder + BoxName
-		if BoxName.starts_with "/" {
-			Chosen = BoxName.copy
-		}
+		str Chosen = BoxName.starts_with("/") ? BoxName.copy : BoxFolder + BoxName
 		if Asking == "save" {
 			if !Chosen.ends_with ".glb" {
 				Chosen += ".glb"
@@ -2266,7 +2230,6 @@ object kiln_editor : world.window {
 		P.Width = Seen * 0.8 / greater(P.Aspect, 1)   // (most of the view, whatever its shape)
 		P.Across = LookX
 		P.Up = LookY
-		P.Fade = 1
 		int Was = photo_from View
 		if Was >= 0 {
 			PhotoShapes[Was].remove
@@ -3159,10 +3122,7 @@ object kiln_editor : world.window {
 		double Cy = screen_y W.X, W.Y, W.Z
 		double Before = sqrt((FromX - Cx) * (FromX - Cx) + (FromY - Cy) * (FromY - Cy))
 		double Now = sqrt((mouse_x - Cx) * (mouse_x - Cx) + (mouse_y - Cy) * (mouse_y - Cy))
-		double K = 1
-		if Before > 1 {
-			K = Now / Before
-		}
+		double K = Before > 1 ? Now / Before : 1
 		if key_hold "ctrl" {
 			K = to_step K, 0.1             // (snapped: tenths)
 		}

@@ -295,10 +295,7 @@ object part {
 				int A = Faces[F][I]
 				int B = Faces[F][(I + 1) % Count]
 				Around.add A
-				str Key = A.text + " " + B.text
-				if B < A {
-					Key = B.text + " " + A.text
-				}
+				str Key = B < A ? B.text + " " + A.text : A.text + " " + B.text
 				if Middle.contains Key {
 					Around.add Middle[Key]  // (between A and B, as the face goes round)
 				}
@@ -414,10 +411,7 @@ object part {
 		for Face in Faces {
 			list int Corners
 			for C in Face {
-				int Now = C
-				if Gone.contains C.text {
-					Now = Into
-				}
+				int Now = Gone.contains(C.text) ? Into : C
 				if Corners.length == 0 || Corners[Corners.length - 1] != Now {
 					Corners.add Now
 				}
@@ -433,22 +427,6 @@ object part {
 		Faces = Kept
 		drop_points Gone
 	}
-
-	// ---- its own copy
-
-	part copy const {
-		part Other
-		Other.Name = Name.copy
-		Other.Color = Color.copy
-		Other.Points = Points.copy
-		Other.Faces = Faces.copy
-		Other.AtX = AtX
-		Other.AtY = AtY
-		Other.AtZ = AtZ
-		Other.Joints = Joints.copy
-		Other.Weights = Weights.copy
-		return Other
-	}
 }
 
 // ---- bones: an armature, to move a part by (rigging)
@@ -458,12 +436,7 @@ object bone {
 	int Parent                      // the bone it hangs from (-1: none)
 	point3 Head                     // where it starts, at rest, in the scene
 	point3 Tail                     // and where it ends
-	quat Turn                       // posed: turned this way from rest, round its head
-
-	bone copy const {
-		bone Other = {.Name = Name.copy, .Parent = Parent, .Head = Head, .Tail = Tail, .Turn = Turn}
-		return Other
-	}
+	quat Turn = {1, 0, 0, 0}        // posed: turned this way from rest, round its head (at first, not at all)
 }
 
 // a bone's turn at a time (seconds), in an animation
@@ -477,11 +450,6 @@ struct key {
 object action {
 	str Name
 	list key Keys
-
-	action copy const {
-		action Other = {.Name = Name.copy, .Keys = Keys.copy}
-		return Other
-	}
 
 	// its last key's time (0: none)
 	double length const {
@@ -569,16 +537,7 @@ object scene {
 
 	// how it is now, kept, before something's changed (to undo it)
 	void keep {
-		kept_scene Now
-		for P in Parts {
-			Now.Parts.add P.copy
-		}
-		for B in Bones {
-			Now.Bones.add B.copy
-		}
-		for A in Actions {
-			Now.Actions.add A.copy
-		}
+		kept_scene Now = {Parts.copy, Bones.copy, Actions.copy}
 		Before.add Now
 		Changes++
 		if Before.length > 100 {
@@ -593,18 +552,9 @@ object scene {
 		}
 		kept_scene Last = Before.take_last
 		Changes--
-		Parts.clear
-		Bones.clear
-		Actions.clear
-		for P in Last.Parts {
-			Parts.add P.copy
-		}
-		for B in Last.Bones {
-			Bones.add B.copy
-		}
-		for A in Last.Actions {
-			Actions.add A.copy
-		}
+		Parts = Last.Parts.copy
+		Bones = Last.Bones.copy
+		Actions = Last.Actions.copy
 		return true
 	}
 
@@ -612,7 +562,7 @@ object scene {
 
 	// a bone from Head to Tail, hanging from Parent (-1: none): its number
 	int add_bone const str &Name, int Parent, const point3 &Head, const point3 &Tail {
-		bone B = {.Name = Name.copy, .Parent = Parent, .Head = Head, .Tail = Tail, .Turn = quat{1, 0, 0, 0}}
+		bone B = {.Name = Name.copy, .Parent = Parent, .Head = Head, .Tail = Tail}
 		Bones.add B
 		return (int)Bones.length - 1
 	}
@@ -731,10 +681,7 @@ object scene {
 		double Dy = T.Y - H.Y
 		double Dz = T.Z - H.Z
 		double Long = Dx * Dx + Dy * Dy + Dz * Dz
-		double Along = 0
-		if Long > 0.000000001 {
-			Along = ((P.X - H.X) * Dx + (P.Y - H.Y) * Dy + (P.Z - H.Z) * Dz) / Long
-		}
+		double Along = Long > 0.000000001 ? ((P.X - H.X) * Dx + (P.Y - H.Y) * Dy + (P.Z - H.Z) * Dz) / Long : 0
 		if Along < 0 {
 			Along = 0
 		} else if Along > 1 {
